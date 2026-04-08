@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+
+# Conda
+.conda/
+conda-bld/
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+*.coverage
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# ML/Data files
+*.pth
+*.pt
+*.pkl
+*.pickle
+*.npy
+*.npz
+data/
+models/
+checkpoints/
+logs/
+
+# OS
+.DS_Store
+.env.local
+.env.*.local
