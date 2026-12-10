@@ -1,1 +1,1 @@
-"""Placeholder for stage 2 search-node tests."""
+"""Node statistics are covered with the search tests in ``test_mcts.py``."""

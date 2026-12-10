@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hive"
-version = "0.1.0"
-description = "Rules engine for the board game Hive, with room for an MCTS bot and a neural net."
+version = "0.2.0"
+description = "Hive rules engine and MCTS bot, with room for a self-play network."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Miłosz" }]
@@ -34,7 +34,7 @@ addopts = "-q"
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["game", "tests"]
+src = ["game", "mcts", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -42,6 +42,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["game"]
+packages = ["game", "mcts"]
 mypy_path = "."
 warn_unused_ignores = true
