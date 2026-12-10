@@ -9,6 +9,9 @@ dist/
 build/
 .eggs/
 
+# Frontend
+web/node_modules/
+
 # Virtual environments
 venv/
 env/

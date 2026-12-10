@@ -2,7 +2,7 @@
 
 A Python engine for [Hive](https://www.gen42.com/games/hive), started as a portfolio project for data, machine-learning, and Python roles. The board is a connected cluster of hexagonal tiles. Each insect moves differently, and the winner is the player who surrounds the opponent's Queen Bee.
 
-The rules engine (stage 1) and an MCTS bot (stage 2) are in place. A React UI and a self-play network are the later stages.
+The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. A self-play network is the next stage.
 
 ## Status
 
@@ -10,7 +10,7 @@ The rules engine (stage 1) and an MCTS bot (stage 2) are in place. A React UI an
 | --- | --- | --- |
 | 1 | Rules engine (`game/`) | Done |
 | 2 | MCTS bot, greedy and random baselines, terminal play (`mcts/`) | Done |
-| 3 | React UI | Not started (`viz/` holds the slot; the text board is in `game`) |
+| 3 | React UI (`web/`) and FastAPI (`server/`) | Done |
 | 4 | AlphaZero-style self-play network | Not started (`neural/`). `Evaluator` is the plug-in point |
 | 5 | Full UHP process | A minimal stdin/stdout loop is in `python -m mcts uhp` (`info`, `newgame`, `play`, `validmoves`, `bestmove`, `undo`) |
 
@@ -44,9 +44,11 @@ White starts. Each player has 1 Queen, 2 Beetles, 3 Grasshoppers, 2 Spiders, and
 ```
 game/     rules engine (hexes, stacks, move generation, UHP, perft)
 mcts/     UCT/PUCT search, heuristic, bots, matches, tiny UHP engine
+server/   FastAPI table: new game, legal moves, play, bot, undo, UHP
+web/      React board (Vite). The page asks the API which moves are legal
 neural/   stage 4
-viz/      stage 3
-tests/    pytest
+viz/      unused slot; the playable UI is web/
+tests/    pytest, including the HTTP API
 ```
 
 `GameState.legal_moves`, `apply` / `undo`, and `position_key` are what the search calls. `apply(..., record=False)` skips UHP formatting. `undo` restores the board, the reserves, and the result. `position_key` translates the hive so the minimum coordinates are zero; rotations stay distinct.
@@ -105,6 +107,23 @@ Same machine. Colors alternate. A new seed each game. The fast bot's clock is th
 | MCTS 0.25 s/move vs MCTS 1.0 s/move | 4 | 40 | 1-0-3 | 3 surrounds, 1 cap | 0.250, 95% CI [-0.240, 0.740] |
 
 At one second per move the search beat the greedy bot in this sample (7 wins, 1 rules draw, no losses). The 0.25 s bot lost more often than it won against the 1.0 s bot; four games is a wide interval, and it still includes a toss-up. Seeds were `10 + i` against greedy, `40 + i` / `400 + i` against random, and `70 + i` / `170 + i` for the budget pair.
+
+## Play in the browser
+
+There was no earlier desktop app in this repo (`viz/` is only a note that the UI would be React). The board, hands, and rules all come from the Python engine over HTTP. The page only draws what the API says is legal.
+
+```bash
+pip install -e ".[dev]"
+make dev          # API on :8000 and Vite on :5173
+# or one process, after a frontend build:
+make ui           # http://127.0.0.1:8000
+```
+
+New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a tile, then a highlighted hex. Undo, UHP import/export, and the bot's think time are in the page.
+
+![Four moves loaded from a UHP game string](web/screenshot.png)
+
+Games live in the memory of that one process. The bot thinks inside the request, so a long clock holds the call. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
 
 ## Develop
 
