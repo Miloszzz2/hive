@@ -63,15 +63,50 @@ def articulation_hexes(board: Board) -> set[Hex]:
     A hive of two or fewer hexes has none: removing one leaves a single hex,
     which is still one hive. Pinned *pieces* are the top (and only) piece of
     one of these hexes.
+
+    One depth-first search (Tarjan) finds every articulation point. The previous
+    check ran a separate breadth-first search per hex; the results are the same,
+    and move generation spends most of its time here.
     """
     cells = board.cells
-    if len(cells) <= 2:
+    count = len(cells)
+    if count <= 2:
         return set()
-    pinned: set[Hex] = set()
-    for hex_pos in cells:
-        if not board.is_hive_connected(hex_pos):
-            pinned.add(hex_pos)
-    return pinned
+    if not board.is_connected():
+        # Already split: removing any hex leaves more than one component.
+        return set(cells)
+
+    discovery: dict[Hex, int] = {}
+    low: dict[Hex, int] = {}
+    parent: dict[Hex, Hex | None] = {}
+    cut: set[Hex] = set()
+    clock = 0
+
+    def visit(hex_pos: Hex) -> None:
+        nonlocal clock
+        discovery[hex_pos] = low[hex_pos] = clock
+        clock += 1
+        children = 0
+        for neighbor in hex_pos.get_neighbors():
+            if neighbor not in cells:
+                continue
+            if neighbor not in discovery:
+                parent[neighbor] = hex_pos
+                children += 1
+                visit(neighbor)
+                low[hex_pos] = min(low[hex_pos], low[neighbor])
+                is_root = parent[hex_pos] is None
+                if is_root and children > 1:
+                    cut.add(hex_pos)
+                if not is_root and low[neighbor] >= discovery[hex_pos]:
+                    cut.add(hex_pos)
+            elif neighbor != parent[hex_pos]:
+                low[hex_pos] = min(low[hex_pos], discovery[neighbor])
+
+    start = next(iter(cells))
+    parent[start] = None
+    visit(start)
+    return cut
 
 
 def queen_destinations(board: Board, origin: Hex) -> list[Hex]:
