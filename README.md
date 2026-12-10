@@ -60,7 +60,7 @@ pip install -e ".[dev]"
 ruff check .
 ruff format --check .
 mypy
-pytest
+python -m pytest
 ```
 
 `pytest` includes the Mzinga base perft numbers for depths 0 through 5 (1, 4, 96, 1,440, 21,600, 516,240). Depth 5 is the first one that moves pieces. On a single core it finishes in a few seconds. Deeper published depths are not run here.

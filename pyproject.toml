@@ -26,6 +26,9 @@ game = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The pytest console script does not put the working directory on sys.path.
+# Tests import helpers from the tests package, so the repo root has to be there.
+pythonpath = ["."]
 addopts = "-q"
 
 [tool.ruff]

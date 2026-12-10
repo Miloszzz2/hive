@@ -21,4 +21,4 @@ jobs:
       - name: Types
         run: mypy
       - name: Tests
-        run: pytest
+        run: python -m pytest
