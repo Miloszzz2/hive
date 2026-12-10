@@ -1,138 +1,207 @@
-from collections import deque
-from typing import List, Dict, Optional, Set
+"""Hive board: a sparse map of hexes to stacks.
 
-from hex import Hex
+The bottom of a stack is index 0 and the top (the only piece that can move,
+and the piece whose colour counts for placement) is index -1. Empty stacks are
+not stored.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from typing import TYPE_CHECKING
+
+from game.hex import Hex
+from game.pieces import Bug, Color, Piece
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 
 class Board:
+    """Occupied hexes of one hive."""
+
     def __init__(self) -> None:
-        """Dictionary: Hex -> list of pieces (stack)"""
-        self.cells: Dict[Hex, List] = {}
-        self.white_queen_pos: Optional[Hex] = None
-        self.black_queen_pos: Optional[Hex] = None
+        self.cells: dict[Hex, list[Piece]] = {}
+        self.white_queen_pos: Hex | None = None
+        self.black_queen_pos: Hex | None = None
 
-    def place(self, hex_pos: Hex, piece) -> None:
-        """Places a piece on top of the stack at the given position."""
-        if hex_pos not in self.cells:
-            self.cells[hex_pos] = []
-        self.cells[hex_pos].append(piece)
-
-        # Track queen positions
-        from pieces import Queen
-        if isinstance(piece, Queen):
-            if piece.color == "white":
-                self.white_queen_pos = hex_pos
-            elif piece.color == "black":
-                self.black_queen_pos = hex_pos
-
-    def remove(self, hex_pos: Hex):
-        """Removes the top piece from the stack at the given position and returns it."""
-        if hex_pos in self.cells:
-            piece = self.cells[hex_pos].pop()
-            if not self.cells[hex_pos]:
-                del self.cells[hex_pos]
-
-            # Track queen positions
-            from pieces import Queen
-            if isinstance(piece, Queen):
-                if piece.color == "white":
-                    self.white_queen_pos = None
-                elif piece.color == "black":
-                    self.black_queen_pos = None
-
-            return piece
-        return None
-
-    def get_piece_at(self, hex_pos: Hex):
-        """Returns the visible piece on top (important for game rules)."""
+    def place(self, hex_pos: Hex, piece: Piece) -> None:
+        """Put ``piece`` on top of the stack at ``hex_pos``."""
         stack = self.cells.get(hex_pos)
-        return stack[-1] if stack else None
+        if stack is None:
+            stack = []
+            self.cells[hex_pos] = stack
+        stack.append(piece)
+        self._note_queen(hex_pos, piece, placed=True)
 
-    def get_occupied_neighbors(self, hex_pos: Hex) -> List[Hex]:
-        """Returns a list of Hex objects with pieces around the given position."""
-        return [n for n in hex_pos.get_neighbors() if n in self.cells]
+    def remove(self, hex_pos: Hex) -> Piece | None:
+        """Take the top piece off ``hex_pos``. Returns ``None`` if it is empty."""
+        stack = self.cells.get(hex_pos)
+        if not stack:
+            return None
+        piece = stack.pop()
+        if not stack:
+            del self.cells[hex_pos]
+        self._note_queen(hex_pos, piece, placed=False)
+        return piece
 
-    def get_empty_neighbors(self, hex_pos: Hex) -> List[Hex]:
-        """Returns a list of empty positions around the given position (key for movement)."""
-        return [n for n in hex_pos.get_neighbors() if n not in self.cells]
+    def get_piece_at(self, hex_pos: Hex) -> Piece | None:
+        """The visible top piece, or ``None`` when the hex is empty."""
+        stack = self.cells.get(hex_pos)
+        if not stack:
+            return None
+        return stack[-1]
 
-    def simple_render(self) -> None:
-        """Prints a basic text-based representation of the board state to the console."""
-        qs: List[int] = [h.q for h in self.cells.keys()]
-        rs: List[int] = [h.r for h in self.cells.keys()]
+    def height(self, hex_pos: Hex) -> int:
+        """Number of pieces stacked on ``hex_pos`` (0 when empty)."""
+        stack = self.cells.get(hex_pos)
+        if stack is None:
+            return 0
+        return len(stack)
 
-        for r in range(min(rs), max(rs) + 1):
-            # Indentation for every other row (hex simulation)
-            row_str: str = "  " * (r % 2)
-            for q in range(min(qs), max(qs) + 1):
-                h: Hex = Hex(q, r)
-                p = self.get_piece_at(h)
-                char: str = p[0] if p else "."
-                row_str += f"({char:^3}) "  # ( Q ) or ( . )
-            print(row_str)
+    def get_occupied_neighbors(self, hex_pos: Hex) -> list[Hex]:
+        """Neighbor hexes that contain at least one piece."""
+        cells = self.cells
+        return [neighbor for neighbor in hex_pos.get_neighbors() if neighbor in cells]
 
-    def get_all_empty_perimeter_hexes(self) -> Set[Hex]:
-        """ Get all hexes around the hive (occupied and empty) for potential moves. """
-        occupied_hexes: Set[Hex] = set(self.cells.keys())
-        perimeter: Set[Hex] = set()
-        for hex_pos in occupied_hexes:
+    def get_empty_neighbors(self, hex_pos: Hex) -> list[Hex]:
+        """Neighbor hexes with no pieces."""
+        cells = self.cells
+        return [neighbor for neighbor in hex_pos.get_neighbors() if neighbor not in cells]
+
+    def get_all_empty_perimeter_hexes(self) -> set[Hex]:
+        """Empty hexes adjacent to at least one occupied hex."""
+        cells = self.cells
+        perimeter: set[Hex] = set()
+        for hex_pos in cells:
             for neighbor in hex_pos.get_neighbors():
-                if neighbor not in occupied_hexes:
+                if neighbor not in cells:
                     perimeter.add(neighbor)
         return perimeter
 
-    def is_adjacent_to_hive(self, hex_pos: Hex, ignore_pos: Optional[Hex] = None) -> bool:
-        """
-        Check if the given hex position is adjacent to the hive (has at least one occupied neighbor),
-        while optionally ignoring a specific position (useful for sliding rules).
-        """
-        neighbors: List[Hex] = hex_pos.get_neighbors()
-        for n in neighbors:
-            if n in self.cells and n != ignore_pos:
+    def is_adjacent_to_hive(self, hex_pos: Hex, ignore_pos: Hex | None = None) -> bool:
+        """Whether ``hex_pos`` touches an occupied hex, optionally ignoring one hex."""
+        for neighbor in hex_pos.get_neighbors():
+            if neighbor == ignore_pos:
+                continue
+            if neighbor in self.cells:
                 return True
         return False
 
-    def get_all_non_empty_hexes(self):
-        """Returns all hex positions that currently contain at least one piece."""
+    def get_all_non_empty_hexes(self) -> Iterable[Hex]:
+        """Every hex that currently holds a piece."""
         return self.cells.keys()
 
-    def is_hive_connected(self, hex_pos: Hex) -> bool:
-        """
-        Checks if the hive remains connected (a single group) if a piece at hex_pos is removed.
-        Uses BFS to verify connectivity of all remaining pieces.
-        """
-        all_remaining: List[Hex] = [h for h in self.get_all_non_empty_hexes() if h != hex_pos]
-
-        if len(all_remaining) <= 1:
+    def is_connected(self) -> bool:
+        """Whether every occupied hex is in one connected group."""
+        cells = self.cells
+        total = len(cells)
+        if total <= 1:
             return True
+        start = next(iter(cells))
+        seen = {start}
+        queue: deque[Hex] = deque((start,))
+        while queue:
+            current = queue.popleft()
+            for neighbor in current.get_neighbors():
+                if neighbor in cells and neighbor not in seen:
+                    seen.add(neighbor)
+                    queue.append(neighbor)
+        return len(seen) == total
 
-        q: deque = deque()
-        visited: Set[Hex] = set()
+    def is_hive_connected(self, hex_pos: Hex) -> bool:
+        """Whether the hive stays in one piece if ``hex_pos`` is removed.
 
-        start_hex: Hex = all_remaining[0]
-        q.append(start_hex)
-        visited.add(start_hex)
+        Stacked pieces are not distinguished: the whole hex is removed. Callers
+        that lift a beetle off a stack should not use this, because the hex
+        stays occupied.
+        """
+        cells = self.cells
+        if hex_pos not in cells:
+            return self.is_connected()
+        total = len(cells) - 1
+        if total <= 1:
+            return True
+        start: Hex | None = None
+        for candidate in cells:
+            if candidate != hex_pos:
+                start = candidate
+                break
+        if start is None:
+            return True
+        seen = {start}
+        queue: deque[Hex] = deque((start,))
+        while queue:
+            current = queue.popleft()
+            for neighbor in current.get_neighbors():
+                if neighbor == hex_pos or neighbor not in cells or neighbor in seen:
+                    continue
+                seen.add(neighbor)
+                queue.append(neighbor)
+        return len(seen) == total
 
-        while q:
-            current_hex: Hex = q.popleft()
-
-            neighbors: List[Hex] = self.get_occupied_neighbors(current_hex)
-
-            for n in neighbors:
-                if n not in visited and n != hex_pos:
-                    visited.add(n)
-                    q.append(n)
-
-        return len(visited) == len(all_remaining)
-
-    def get_queen_pos(self, color: str) -> Optional[Hex]:
-        """Get the position of a queen by color ('white' or 'black')."""
+    def get_queen_pos(self, color: str) -> Hex | None:
+        """Queen hex for ``"white"`` or ``"black"``."""
         if color == "white":
             return self.white_queen_pos
-        elif color == "black":
+        if color == "black":
             return self.black_queen_pos
         return None
 
     def is_queen_placed(self, color: str) -> bool:
-        """Check if a queen of given color is placed on the board."""
+        """Whether that colour's queen is currently on the board."""
         return self.get_queen_pos(color) is not None
+
+    def find(self, piece: Piece) -> Hex | None:
+        """Hex containing ``piece``, including when it is buried in a stack."""
+        for hex_pos, stack in self.cells.items():
+            if piece in stack:
+                return hex_pos
+        return None
+
+    def clone(self) -> Board:
+        """Deep copy of the stacks. Pieces themselves are immutable."""
+        copied = Board()
+        copied.cells = {hex_pos: list(stack) for hex_pos, stack in self.cells.items()}
+        copied.white_queen_pos = self.white_queen_pos
+        copied.black_queen_pos = self.black_queen_pos
+        return copied
+
+    def format_ascii(self) -> str:
+        """Pointy-top text picture. The top of a stack is printed first (``wB1/bQ``)."""
+        if not self.cells:
+            return "(empty hive)"
+        labels = {
+            hex_pos: "/".join(str(piece) for piece in reversed(stack))
+            for hex_pos, stack in self.cells.items()
+        }
+        min_q = min(hex_pos.q for hex_pos in labels)
+        max_q = max(hex_pos.q for hex_pos in labels)
+        min_r = min(hex_pos.r for hex_pos in labels)
+        max_r = max(hex_pos.r for hex_pos in labels)
+        width = max(max(len(text) for text in labels.values()), 3)
+        lines: list[str] = []
+        for r in range(min_r, max_r + 1):
+            indent = " " * ((r - min_r) * ((width + 1) // 2))
+            row = [labels.get(Hex(q, r), "·").center(width) for q in range(min_q, max_q + 1)]
+            lines.append(indent + " ".join(row))
+        return "\n".join(lines)
+
+    def simple_render(self) -> None:
+        """Print :meth:`format_ascii`."""
+        print(self.format_ascii())
+
+    def pieces(self) -> Iterator[tuple[Hex, Piece]]:
+        """``(hex, piece)`` for every tile, bottom of each stack first."""
+        for hex_pos, stack in self.cells.items():
+            for piece in stack:
+                yield hex_pos, piece
+
+    def _note_queen(self, hex_pos: Hex, piece: object, *, placed: bool) -> None:
+        if not isinstance(piece, Piece) or piece.kind is not Bug.QUEEN:
+            return
+        pos = hex_pos if placed else None
+        if piece.color is Color.WHITE:
+            self.white_queen_pos = pos
+        else:
+            self.black_queen_pos = pos

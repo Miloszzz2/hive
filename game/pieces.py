@@ -1,128 +1,112 @@
-from collections import deque
-from typing import List, Set, Optional, TYPE_CHECKING
+"""Piece identities for the base Hive set.
 
-if TYPE_CHECKING:
-    from board import Board
+Expansions (Mosquito, Ladybug, Pillbug) are named so later stages can add them
+without renaming the base pieces, but they cannot be constructed yet.
+"""
 
-from hex import Hex
+from __future__ import annotations
+
+from enum import Enum
+
+
+class Color(Enum):
+    """A player. White moves first."""
+
+    WHITE = "w"
+    BLACK = "b"
+
+    @property
+    def opposite(self) -> Color:
+        if self is Color.WHITE:
+            return Color.BLACK
+        return Color.WHITE
+
+    @property
+    def label(self) -> str:
+        if self is Color.WHITE:
+            return "White"
+        return "Black"
+
+
+class Bug(Enum):
+    """Insect type. Values are the UHP letters."""
+
+    QUEEN = "Q"
+    BEETLE = "B"
+    GRASSHOPPER = "G"
+    SPIDER = "S"
+    ANT = "A"
+    MOSQUITO = "M"
+    LADYBUG = "L"
+    PILLBUG = "P"
+
+
+# Printed rulebook counts for one player.
+SUPPLY: dict[Bug, int] = {
+    Bug.QUEEN: 1,
+    Bug.BEETLE: 2,
+    Bug.GRASSHOPPER: 3,
+    Bug.SPIDER: 2,
+    Bug.ANT: 3,
+}
+
+BASE_BUGS: tuple[Bug, ...] = (
+    Bug.QUEEN,
+    Bug.BEETLE,
+    Bug.GRASSHOPPER,
+    Bug.SPIDER,
+    Bug.ANT,
+)
+
+# Order used when listing placement moves. Matches the UHP ``validmoves``
+# example ``wS1;wB1;wG1;wA1`` (queen appended when the rules allow it).
+PLACEMENT_ORDER: tuple[Bug, ...] = (
+    Bug.SPIDER,
+    Bug.BEETLE,
+    Bug.GRASSHOPPER,
+    Bug.ANT,
+    Bug.QUEEN,
+)
+
+EXPANSION_BUGS: frozenset[Bug] = frozenset({Bug.MOSQUITO, Bug.LADYBUG, Bug.PILLBUG})
 
 
 class Piece:
-    def __init__(self, name: str, color: str, position: Optional[Hex] = None) -> None:
-        self.name: str = name
-        self.color: str = color
-        self.position: Optional[Hex] = position
+    """One physical tile.
 
-    def can_slide(self, board: "Board", from_hex: Hex, to_hex: Hex) -> bool:
-        if board.get_piece_at(to_hex) is not None:
+    ``number`` is the 1-based UHP index. The queen's index is always 1 and is
+    omitted when the piece is printed (``wQ``, not ``wQ1``). Identical tiles are
+    placed in index order, so a legal placement always uses the lowest index
+    still in hand. That matches UHP: ``wA2`` is not a distinct placement while
+    ``wA1`` is still in hand.
+    """
+
+    __slots__ = ("color", "kind", "number")
+
+    def __init__(self, color: Color, kind: Bug, number: int = 1) -> None:
+        if kind in EXPANSION_BUGS:
+            raise ValueError(f"{kind.name.lower()} is not implemented (expansion piece)")
+        maximum = SUPPLY[kind]
+        if kind is Bug.QUEEN and number != 1:
+            raise ValueError("the queen has no index")
+        if not 1 <= number <= maximum:
+            raise ValueError(f"{kind.value} index {number} is outside 1..{maximum}")
+        self.color = color
+        self.kind = kind
+        self.number = number
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Piece):
             return False
+        return self.color is other.color and self.kind is other.kind and self.number == other.number
 
-        if to_hex not in from_hex.get_neighbors():
-            return False
-
-        neighbors_from: Set[Hex] = set(from_hex.get_neighbors())
-        neighbors_to: Set[Hex] = set(to_hex.get_neighbors())
-        shared_neighbors: Set[Hex] = neighbors_from.intersection(neighbors_to)
-
-        occupied_count: int = 0
-        for n in shared_neighbors:
-            if board.get_piece_at(n) is not None and n != self.position:
-                occupied_count += 1
-
-        return occupied_count < 2
+    def __hash__(self) -> int:
+        return hash((self.color, self.kind, self.number))
 
     def __repr__(self) -> str:
-        return f"{self.color[0].upper()}:{self.name[0]}"
+        return f"Piece({self.color.name}, {self.kind.name}, {self.number})"
 
-
-class Queen(Piece):
-    def __init__(self, color: str, position: Optional[Hex] = None) -> None:
-        super().__init__("Queen", color, position)
-
-    def can_slide(self, board: "Board", from_hex: Hex, to_hex: Hex) -> bool:
-        if not super().can_slide(board, from_hex, to_hex):
-            return False
-
-        # Queen must stay adjacent to the hive (considering current piece position)
-        if not board.is_adjacent_to_hive(to_hex, ignore_pos=from_hex):
-            return False
-
-        return True
-
-    def possible_moves(self, board: "Board") -> List[Hex]:
-        """Queen can move to any adjacent empty hex, but must be able to slide there."""
-        if self.position is None:
-            return []
-
-        if not board.is_hive_connected(self.position):
-            return []
-
-        return [h for h in self.position.get_neighbors() if self.can_slide(board, self.position, h)]
-
-    def is_surrounded(self, board: "Board") -> bool:
-        """Check if queen is surrounded by 6 occupied neighbors (cannot move)."""
-        if self.position is None:
-            return False
-        occupied_neighbors: List[Hex] = board.get_occupied_neighbors(self.position)
-        return len(occupied_neighbors) == 6
-
-
-class Ant(Piece):
-    def __init__(self, color: str, position: Optional[Hex] = None) -> None:
-        super().__init__("Ant", color, position)
-
-    def can_slide(self, board: "Board", from_hex: Hex, to_hex: Hex) -> bool:
-        """Check if ant can slide one step to an adjacent hex."""
-        if to_hex in board.get_all_non_empty_hexes():
-            return False
-
-        if to_hex not in from_hex.get_neighbors():
-            return False
-
-        # Check sliding rule: no more than 1 occupied shared neighbor
-        # Ignore the ant's current position (it's conceptually "lifted" during movement)
-        neighbors_from: Set[Hex] = set(from_hex.get_neighbors())
-        neighbors_to: Set[Hex] = set(to_hex.get_neighbors())
-        shared_neighbors: Set[Hex] = neighbors_from.intersection(neighbors_to)
-
-        occupied_count: int = sum(1 for n in shared_neighbors
-                             if n in board.get_all_non_empty_hexes() and n != self.position)
-        if occupied_count >= 2:
-            return False
-
-        # Destination must be adjacent to the hive (have at least one occupied neighbor)
-        # Ignore the ant's current position
-        if not board.is_adjacent_to_hive(to_hex, ignore_pos=self.position):
-            return False
-
-        return True
-
-    def possible_moves(self, board: "Board") -> List[Hex]:
-        """Ant can move around the hive perimeter using repeated 1-step slides."""
-        if self.position is None:
-            return []
-
-        # The ant cannot move if removing it would break the one-hive rule.
-        if not board.is_hive_connected(self.position):
-            return []
-
-        visited: Set[Hex] = set()
-        queue: deque = deque()
-
-        # Start BFS from neighbors of current position
-        for neighbor in self.position.get_neighbors():
-            if self.can_slide(board, self.position, neighbor):
-                visited.add(neighbor)
-                queue.append(neighbor)
-
-        # BFS to find all reachable positions on the perimeter
-        while queue:
-            current: Hex = queue.popleft()
-            for neighbor in current.get_neighbors():
-                if neighbor in visited:
-                    continue
-                if self.can_slide(board, current, neighbor):
-                    visited.add(neighbor)
-                    queue.append(neighbor)
-
-        return list(visited)
+    def __str__(self) -> str:
+        if self.kind is Bug.QUEEN:
+            return f"{self.color.value}Q"
+        return f"{self.color.value}{self.kind.value}{self.number}"
