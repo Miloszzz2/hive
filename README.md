@@ -79,6 +79,33 @@ Games alternate colors. Each game builds fresh bots (`seed + game index`). MCTS 
 
 Seeds for those runs were `10 + i` / `500 + i`, `20 + i` / greedy (deterministic), and `30 + i` / `80 + i`. At these budgets the random-rollout search beats a random player and loses to the one-ply heuristic it is trying to estimate. The 20-vs-80 sample is too short, and every game was cut off, so it does not show that the larger budget is stronger.
 
+## Faster search
+
+`game/fast.py` is a second implementation of the same rules. Hexes and pieces are integers, so move generation does not allocate a `Hex` per neighbor. The reference `GameState` is unchanged and is the oracle: random games compare legal-move sets, and perft depths 0–5 on the fast state match Mzinga's published base numbers. The bot uses the fast state with PUCT, a softmax prior from a cheap tactical score (toward the enemy queen, off your own), epsilon-greedy rollouts of depth 4, and reuse of the previous tree when the position is still in it.
+
+`python -m mcts.benchmark` prints reference versus fast on one process. One run on the Intel Xeon above (4 processors, Python 3.12):
+
+| Measure | Reference | Fast | Speedup |
+| --- | --- | --- | --- |
+| Legal moves / s (ply 16, seed 0) | 2,423 | 8,390 | 3.5x |
+| Perft 4, nodes / s | 84,200 | 298,000 | 3.5x |
+| Random rollouts / s, depth 24 | 49 | 175 | 3.6x |
+| MCTS iterations / s | 113 (UCT, rollout 8) | 540 (PUCT, rollout 4) | 4.8x |
+
+The iteration row is the search each bot actually runs, so part of that gap is the shorter rollout. The first three rows are the same work.
+
+### Strength after the change
+
+Same machine. Colors alternate. A new seed each game. The fast bot's clock is the move budget. Score is `(wins + half the draws) / games` for the first bot, with a normal 95% CI. The interval can sit slightly outside `[0, 1]` because it is a normal approximation.
+
+| Match | Games | Ply cap | First bot W-D-L | Endings | Score |
+| --- | --- | --- | --- | --- | --- |
+| MCTS 1.0 s/move vs greedy one-ply | 8 | 80 | 7-1-0 | all 8 by the rules (1 draw) | 0.938, 95% CI [0.815, 1.060] |
+| MCTS 0.5 s/move vs random | 8 | 60 | 8-0-0 | 7 surrounds, 1 cap | 1.00. Wilson 95% on the win rate [0.68, 1.00] |
+| MCTS 0.25 s/move vs MCTS 1.0 s/move | 4 | 40 | 1-0-3 | 3 surrounds, 1 cap | 0.250, 95% CI [-0.240, 0.740] |
+
+At one second per move the search beat the greedy bot in this sample (7 wins, 1 rules draw, no losses). The 0.25 s bot lost more often than it won against the 1.0 s bot; four games is a wide interval, and it still includes a toss-up. Seeds were `10 + i` against greedy, `40 + i` / `400 + i` against random, and `70 + i` / `170 + i` for the budget pair.
+
 ## Develop
 
 Requires Python 3.11+.

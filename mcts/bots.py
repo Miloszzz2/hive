@@ -11,10 +11,12 @@ import math
 import random
 from typing import Protocol
 
+from game.fast import FastState
 from game.moves import Move
 from game.state import GameState
 
-from mcts.eval import Evaluator, HeuristicEvaluator
+from mcts.eval import Evaluator, HeuristicEvaluator, static_value
+from mcts.fastsearch import FastMCTS, FastNode
 from mcts.search import MCTS, Algorithm, SearchResult
 
 
@@ -71,7 +73,13 @@ class GreedyBot:
 
 
 class MCTSBot:
-    """UCT (or PUCT) over :class:`MCTS`, with an immediate-win check in front."""
+    """Search bot with an immediate-win check in front.
+
+    ``engine="fast"`` (the default) runs PUCT on the compact state: short
+    epsilon-greedy rollouts, heuristic priors, and reuse of the previous tree
+    when the position is still in it. ``engine="reference"`` is the original
+    UCT search on :class:`GameState`.
+    """
 
     def __init__(
         self,
@@ -80,10 +88,16 @@ class MCTSBot:
         time_limit: float | None = None,
         exploration: float | None = None,
         seed: int | None = None,
-        rollout_depth: int = 24,
+        rollout_depth: int = 4,
         evaluator: Evaluator | None = None,
-        algorithm: Algorithm = "uct",
+        algorithm: Algorithm = "puct",
+        engine: str = "fast",
+        epsilon: float = 0.15,
     ) -> None:
+        if engine not in {"fast", "reference"}:
+            raise ValueError("engine must be 'fast' or 'reference'")
+        self.engine = engine
+        self.epsilon = epsilon
         self.searcher = MCTS(
             iterations=iterations,
             time_limit=time_limit,
@@ -93,22 +107,81 @@ class MCTSBot:
             evaluator=evaluator,
             algorithm=algorithm,
         )
+        self.fast_searcher = FastMCTS(
+            iterations=iterations,
+            time_limit=time_limit,
+            exploration=1.4 if exploration is None else exploration,
+            seed=seed,
+            rollout_depth=rollout_depth,
+            epsilon=epsilon,
+        )
         self.last_result: SearchResult | None = None
+        self._forest: dict[tuple[object, ...], FastNode] = {}
 
     def choose(self, state: GameState) -> Move:
         winning = _immediate_win(state)
         if winning is not None:
-            self.last_result = SearchResult(
-                move=winning,
-                visits=0,
-                value=1.0,
-                iterations=0,
-                child_visits=(),
-            )
+            self._forest = {}
+            self.last_result = SearchResult(winning, 0, 1.0, 0, ())
             return winning
-        result = self.searcher.search(state)
-        self.last_result = result
-        return result.move
+        if self.engine == "reference":
+            result = self.searcher.search(state)
+            self.last_result = result
+            return result.move
+        fast = FastState.from_game(state)
+        reuse = self._forest.get(fast.key())
+        found = self.fast_searcher.search(fast, reuse=reuse)
+        move = _avoid_instant_loss(state, fast.as_move(found.move))
+        self.last_result = SearchResult(move, found.visits, found.value, found.iterations, ())
+        self._remember(fast, found.root)
+        return move
+
+    def _remember(self, fast: FastState, root: FastNode) -> None:
+        """Keep visited children and grandchildren so the next turn can resume."""
+        index: dict[tuple[object, ...], FastNode] = {}
+        for child in root.children:
+            if child.visits == 0 or child.move is None:
+                continue
+            fast.apply(child.move)
+            index[fast.key()] = child
+            for grand in child.children:
+                if grand.visits == 0 or grand.move is None:
+                    continue
+                fast.apply(grand.move)
+                index[fast.key()] = grand
+                fast.undo()
+            fast.undo()
+        self._forest = index
+
+
+def _avoid_instant_loss(state: GameState, chosen: Move) -> Move:
+    """If ``chosen`` loses on the spot and something else does not, play that."""
+    me = state.color_to_move
+    state.apply(chosen, record=False)
+    try:
+        losing = state.outcome(me) == -1.0
+    finally:
+        state.undo()
+    if not losing:
+        return chosen
+    best: Move | None = None
+    best_score = -10.0
+    for move in state.legal_moves():
+        state.apply(move, record=False)
+        try:
+            outcome = state.outcome(me)
+            if outcome == -1.0:
+                continue
+            if state.is_terminal():
+                score = 0.0 if outcome is None else float(outcome)
+            else:
+                score = -static_value(state)
+        finally:
+            state.undo()
+        if best is None or score > best_score:
+            best = move
+            best_score = score
+    return chosen if best is None else best
 
 
 def _immediate_win(state: GameState) -> Move | None:

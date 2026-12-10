@@ -18,7 +18,7 @@ from game.notation import NotationError, format_move
 from game.pieces import Color
 from game.state import GameState, IllegalMoveError, Result
 
-from mcts.bench import describe_hardware, playouts_per_second
+from mcts.bench import describe_hardware
 from mcts.bots import Bot, GreedyBot, MCTSBot, RandomBot
 from mcts.match import SeriesResult, play_game, score_interval
 from mcts.uhp import Engine
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument("--human", choices=("white", "black"), default="white")
     play.add_argument("--bot", choices=("mcts", "greedy", "random"), default="mcts")
     play.add_argument("--iterations", type=int, default=80)
-    play.add_argument("--rollout-depth", type=int, default=20)
+    play.add_argument("--rollout-depth", type=int, default=4)
     play.add_argument("--seed", type=int, default=0)
 
     match = sub.add_parser("match", help="one or more bot-versus-bot games")
@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     match.add_argument("--black", choices=("mcts", "greedy", "random"), default="random")
     match.add_argument("--games", type=int, default=1)
     match.add_argument("--iterations", type=int, default=40)
-    match.add_argument("--rollout-depth", type=int, default=16)
+    match.add_argument("--rollout-depth", type=int, default=4)
     match.add_argument("--max-plies", type=int, default=80)
     match.add_argument("--seed", type=int, default=0)
 
@@ -49,7 +49,13 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--games", type=int, default=12)
     evaluate.add_argument("--iterations", type=int, default=40)
     evaluate.add_argument("--opponent-iterations", type=int, default=10)
-    evaluate.add_argument("--rollout-depth", type=int, default=16)
+    evaluate.add_argument("--rollout-depth", type=int, default=4)
+    evaluate.add_argument(
+        "--seconds",
+        type=float,
+        default=None,
+        help="wall-clock budget per move; when set, iterations is only a cap",
+    )
     evaluate.add_argument("--max-plies", type=int, default=80)
     evaluate.add_argument("--seed", type=int, default=0)
 
@@ -67,8 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "evaluate":
         return _evaluate(args)
     if args.command == "bench":
-        rate = playouts_per_second(seconds=args.seconds, rollout_depth=args.depth)
-        print(f"{rate:.1f} rollouts/s  depth {args.depth}  {describe_hardware()}")
+        from mcts.benchmark import main as benchmark_main
+
+        benchmark_main()
         return 0
     return _uhp()
 
@@ -139,6 +146,7 @@ def _evaluate(args: argparse.Namespace) -> int:
         max_plies=args.max_plies,
         seed=args.seed,
         alternate=True,
+        seconds=args.seconds,
     )
     _print_series(
         f"MCTS({args.iterations}) vs {args.opponent}({args.opponent_iterations}), alternating",
@@ -159,14 +167,15 @@ def _alternating(
     max_plies: int,
     seed: int,
     alternate: bool,
+    seconds: float | None = None,
 ) -> SeriesResult:
     """Fresh bots each game so a seeded MCTS does not replay one opening forever."""
     wins_a = draws = wins_b = 0
     points: list[float] = []
     reasons: dict[str, int] = {}
     for index in range(games):
-        bot_a = _make(kind_a, iterations, rollout_depth, seed + index)
-        bot_b = _make(kind_b, opponent_iterations, rollout_depth, seed + 1000 + index)
+        bot_a = _make(kind_a, iterations, rollout_depth, seed + index, seconds)
+        bot_b = _make(kind_b, opponent_iterations, rollout_depth, seed + 1000 + index, None)
         a_is_white = (not alternate) or index % 2 == 0
         if a_is_white:
             record = play_game(bot_a, bot_b, max_plies=max_plies)
@@ -208,11 +217,19 @@ def _print_series(title: str, series: SeriesResult) -> None:
         print("  endings: " + ", ".join(f"{name}={count}" for name, count in series.reasons))
 
 
-def _make(kind: str, iterations: int, rollout_depth: int, seed: int) -> Bot:
+def _make(
+    kind: str,
+    iterations: int,
+    rollout_depth: int,
+    seed: int,
+    seconds: float | None = None,
+) -> Bot:
     if kind == "random":
         return RandomBot(seed=seed)
     if kind == "greedy":
         return GreedyBot()
+    if seconds is not None:
+        return MCTSBot(iterations=None, time_limit=seconds, rollout_depth=rollout_depth, seed=seed)
     return MCTSBot(iterations=iterations, rollout_depth=rollout_depth, seed=seed)
 
 
