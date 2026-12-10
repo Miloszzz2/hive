@@ -118,6 +118,10 @@ class MCTSBot:
         self.last_result: SearchResult | None = None
         self._forest: dict[tuple[object, ...], FastNode] = {}
 
+    def reset(self) -> None:
+        """Drop a reused search tree after undo or a loaded game."""
+        self._forest.clear()
+
     def choose(self, state: GameState) -> Move:
         winning = _immediate_win(state)
         if winning is not None:

@@ -9,17 +9,21 @@ description = "Hive rules engine and MCTS bot, with room for a self-play network
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Miłosz" }]
-dependencies = []
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.27",
     "mypy>=1.11",
     "pytest>=7.4",
     "ruff>=0.6",
 ]
 
 [tool.setuptools.packages.find]
-include = ["game*", "mcts*", "neural*", "viz*"]
+include = ["game*", "mcts*", "neural*", "server*", "viz*"]
 
 [tool.setuptools.package-data]
 game = ["py.typed"]
@@ -30,11 +34,14 @@ testpaths = ["tests"]
 # Tests import helpers from the tests package, so the repo root has to be there.
 pythonpath = ["."]
 addopts = "-q"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:UserWarning",
+]
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["game", "mcts", "tests"]
+src = ["game", "mcts", "server", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -42,6 +49,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["game", "mcts"]
+packages = ["game", "mcts", "server"]
 mypy_path = "."
 warn_unused_ignores = true
