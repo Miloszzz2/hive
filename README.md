@@ -177,7 +177,7 @@ New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a 
 
 The page calls `/api/...` on the same origin. In dev, Vite proxies that to port 8000. The container serves the built page and the API together. Set `VITE_API_BASE` only if the API is on another host.
 
-![Four moves loaded from a UHP game string](web/screenshot.png)
+![Both colours, the five base insects, and a beetle stacked on a spider](web/screenshot.png)
 
 Games live in the memory of that one process. Idle ones are dropped after an hour (`HIVE_GAME_TTL_SECONDS`), and the process keeps at most 64 (`HIVE_MAX_GAMES`). The bot thinks on a small thread pool. The code default is two searches at once (`HIVE_BOT_WORKERS`); the free Render service sets this to 1. A requested clock is clamped into 0.05–1 second (`HIVE_MIN_THINK_SECONDS`, `HIVE_MAX_THINK_SECONDS`). A value outside 0.01–30 seconds is a 422. `/healthz` returns `{"status": "ok"}`. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
 

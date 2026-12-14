@@ -1,4 +1,4 @@
-import { axialRound, axialToPixel, hexPoints, pixelToAxial } from "./hex";
+import { axialRound, axialToPixel, hexPoints, pixelToAxial, roundedHexPath } from "./hex";
 
 describe("axial pixels", () => {
   it("puts the origin at zero and east to the right", () => {
@@ -34,5 +34,14 @@ describe("axial pixels", () => {
   it("draws six corners", () => {
     const points = hexPoints(0, 0, 10).split(" ");
     expect(points).toHaveLength(6);
+  });
+
+  it("rounds each corner and closes the hex", () => {
+    const path = roundedHexPath(0, 0, 10, 2);
+    expect(path.startsWith("M ")).toBe(true);
+    expect(path.endsWith("Z")).toBe(true);
+    expect(path.match(/ Q /g)).toHaveLength(6);
+    const sharp = hexPoints(0, 0, 10);
+    expect(path).not.toBe(sharp);
   });
 });
