@@ -1,10 +1,12 @@
 """PUCT on :class:`game.fast.FastState`.
 
-Leaf values come from a short epsilon-greedy rollout scored by the same queen,
-stack, pin, and mobility features as the reference heuristic. Priors are a
-softmax of a cheap tactical score (steps toward the enemy queen, steps off your
-own), so the tree tries forcing moves before quiet ones. The reference engine
-is not used inside the loop.
+Leaf values come from a short rollout scored by the same queen, stack, pin,
+and mobility features as the reference heuristic. The rollout policy is
+``mixed`` (epsilon-greedy, the default), ``random``, or ``heuristic``. The
+heuristic is the same cheap tactical score the priors use: steps toward the
+enemy queen, steps off your own. Priors are a softmax of that score, so the
+tree tries forcing moves before quiet ones. The reference engine is not used
+inside the loop.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import math
 import random
 import time
 from dataclasses import dataclass, field
+from typing import Literal
 
 from game.fast import (
     DELTAS,
@@ -21,6 +24,8 @@ from game.fast import (
     FastState,
     decode,
 )
+
+RolloutPolicy = Literal["mixed", "random", "heuristic"]
 
 _DELTA_SET = set(DELTAS)
 
@@ -63,17 +68,25 @@ class FastMCTS:
         seed: int | None = None,
         rollout_depth: int = 4,
         epsilon: float = 0.15,
+        rollout_policy: RolloutPolicy = "mixed",
     ) -> None:
         if iterations is not None and iterations < 1:
             raise ValueError("iterations must be at least 1")
         if time_limit is not None and time_limit < 0:
             raise ValueError("time_limit must be non-negative")
+        if rollout_depth < 0:
+            raise ValueError("rollout_depth must be non-negative")
+        if rollout_policy not in ("mixed", "random", "heuristic"):
+            raise ValueError("rollout_policy must be 'mixed', 'random', or 'heuristic'")
+        if not 0.0 <= epsilon <= 1.0:
+            raise ValueError("epsilon must be between 0 and 1")
         self.iterations = iterations
         self.time_limit = time_limit
         self.exploration = exploration
         self.seed = seed
         self.rollout_depth = rollout_depth
         self.epsilon = epsilon
+        self.rollout_policy: RolloutPolicy = rollout_policy
         self._rng = random.Random(seed)
 
     def search(self, state: FastState, *, reuse: FastNode | None = None) -> FastSearchResult:
@@ -160,10 +173,9 @@ class FastMCTS:
                     value = 0.0
                     break
                 moves = state.legal_moves()
-                if self._rng.random() < self.epsilon:
-                    move = self._rng.choice(moves)
-                else:
-                    move = _best_logit(state, moves)
+                move = choose_rollout_move(
+                    state, moves, self._rng, self.rollout_policy, self.epsilon
+                )
                 if move[0] == 0:
                     passes += 1
                 else:
@@ -271,6 +283,30 @@ def _priors(state: FastState, moves: list[FastMove]) -> tuple[float, ...]:
     weights = [math.exp(min(6.0, score - peak)) for score in scores]
     total = sum(weights)
     return tuple(weight / total for weight in weights)
+
+
+def choose_rollout_move(
+    state: FastState,
+    moves: list[FastMove],
+    rng: random.Random,
+    policy: RolloutPolicy,
+    epsilon: float,
+) -> FastMove:
+    """One rollout step.
+
+    ``heuristic`` always plays the cheap queen-distance score. ``random`` is
+    uniform. ``mixed`` plays uniform with probability ``epsilon`` and the
+    heuristic otherwise, which is what the bot has always done at 0.15.
+    """
+    if not moves:
+        raise ValueError("no moves")
+    if policy == "heuristic":
+        return _best_logit(state, moves)
+    if policy == "random":
+        return rng.choice(moves)
+    if rng.random() < epsilon:
+        return rng.choice(moves)
+    return _best_logit(state, moves)
 
 
 def _best_logit(state: FastState, moves: list[FastMove]) -> FastMove:

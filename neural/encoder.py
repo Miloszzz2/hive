@@ -1,1 +1,1 @@
-"""Board encoder for the network. Stage 4 — not implemented."""
+"""Board encoder for a future network. Not implemented."""

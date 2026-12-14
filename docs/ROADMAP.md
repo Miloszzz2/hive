@@ -4,7 +4,7 @@
 
 **Planned. Not implemented.** Nothing in this file is in the bot yet.
 
-Stage 4 measured the current default (fast PUCT, short rollouts) and is still an open pull request. The write-up is `experiments/REPORT.md` on that branch, not on main. These are the numbers to compare against. They are one sample, not a law:
+Stage 4 measured the current default (fast PUCT, short rollouts). The write-up is [`experiments/REPORT.md`](../experiments/REPORT.md). These are the numbers to compare against. They are one sample, not a law:
 
 - Against the greedy one-ply bot, the default scored 0.50 at 0.1s per move, 0.92 at 0.5s, and 0.96 at 1s.
 - Sweeping the exploration constant from 0.25 to 5 did not separate from the noise.
@@ -12,7 +12,7 @@ Stage 4 measured the current default (fast PUCT, short rollouts) and is still an
 - Elo with greedy set to 0: random about −506, 0.1s about +113, 0.5s about +193, 1s about +322.
 - The losses are slow plans. The search misses a queen surround that takes several moves, for example a spider stepping out of the ring around the enemy queen. The same run had 36 repetition draws out of 250 games, and some games hit the 80-ply cap.
 
-The fast bot already has a cheap version of some of this in `mcts/fastsearch.py`. The cutoff score (`fast_value`) uses the queen ring, a beetle sitting on a queen, pins, and mobility. Rollouts are epsilon-greedy: most plies follow `_logit`, which likes stepping onto the enemy ring and dislikes stepping off it. A rollout that sees the same key three times is scored as a draw. Stage 4 says that mix is not enough. This stage changes those pieces one at a time. It does not add a network. `neural/` stays empty.
+The fast bot already has a cheap version of some of this in `mcts/fastsearch.py`. The cutoff score (`fast_value`) uses the queen ring, a beetle sitting on a queen, pins, and mobility. Rollouts are epsilon-greedy: most plies follow `_logit`, which likes stepping onto the enemy ring and dislikes stepping off it. A rollout that sees the same key three times is scored as a draw. Stage 4 says that mix is not enough. This stage changes those pieces one at a time. It does not train a network. `neural/` is still only a sketch.
 
 ### Cutoff evaluation
 
@@ -56,7 +56,7 @@ A hard draw in the tree can push the bot into a different bad line. Count repeti
 
 ### How to measure
 
-The stage 4 harness is not on main. After that pull request merges, rerun it:
+Rerun the stage 4 harness:
 
 ```bash
 python -m experiments run --config experiments/configs/stage4.json --out experiments/results

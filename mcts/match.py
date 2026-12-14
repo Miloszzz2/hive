@@ -24,11 +24,16 @@ CAP_MARGIN = 0.12
 
 @dataclass(frozen=True, slots=True)
 class GameRecord:
-    """One finished game, from White's point of view, plus why it stopped."""
+    """One finished game, from White's point of view, plus why it stopped.
+
+    ``moves`` is empty unless the game was played with ``record_moves``.
+    ``reason`` is ``rules``, ``repetition``, ``passes``, or ``cap``.
+    """
 
     result: Result
     reason: str
     plies: int
+    moves: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,39 +61,49 @@ def play_game(
     *,
     state: GameState | None = None,
     max_plies: int = 160,
+    record_moves: bool = False,
 ) -> GameRecord:
     """Play until the game ends or ``max_plies`` moves have been added.
 
     The starting ``state`` is mutated. Omit it to play from the opening.
     Two passes in a row, or three visits to one repetition key, are draws.
+    Hitting ``max_plies`` is not a rules draw: :func:`_adjudicate` scores it
+    with the heuristic (``reason="cap"``). ``record_moves`` keeps the UHP
+    spelling of each ply on :attr:`GameRecord.moves`.
     """
     game = GameState() if state is None else state
     start_ply = game.ply
+    start_hist = len(game.history)
     seen: dict[tuple[object, ...], int] = {}
     passes = 0
+
+    def finish(result: Result, reason: str) -> GameRecord:
+        moves = tuple(game.history[start_hist:]) if record_moves else ()
+        return GameRecord(result, reason, game.ply - start_ply, moves)
+
     while game.ply - start_ply < max_plies and not game.is_terminal():
         key = repetition_key(game)
         seen[key] = seen.get(key, 0) + 1
         if seen[key] >= 3:
-            return GameRecord(Result.DRAW, "repetition", game.ply - start_ply)
+            return finish(Result.DRAW, "repetition")
         bot = white if game.color_to_move is Color.WHITE else black
         move = bot.choose(game)
         if move.is_pass:
             passes += 1
         else:
             passes = 0
-        game.apply(move, record=False)
+        game.apply(move, record=record_moves)
         if passes >= 2:
-            return GameRecord(Result.DRAW, "passes", game.ply - start_ply)
+            return finish(Result.DRAW, "passes")
         if game.is_terminal():
             result = game.result
             if result is None:
                 result = Result.DRAW
-            return GameRecord(result, "rules", game.ply - start_ply)
+            return finish(result, "rules")
     if game.is_terminal():
         result = game.result if game.result is not None else Result.DRAW
-        return GameRecord(result, "rules", game.ply - start_ply)
-    return GameRecord(_adjudicate(game), "cap", game.ply - start_ply)
+        return finish(result, "rules")
+    return finish(_adjudicate(game), "cap")
 
 
 def play_series(

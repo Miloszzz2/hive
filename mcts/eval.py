@@ -1,6 +1,6 @@
 """Pluggable position evaluation.
 
-Stage 4's network should implement :class:`Evaluator`: one call returns a value
+A later network should implement :class:`Evaluator`: one call returns a value
 for the side to move and a prior for every legal move. :class:`HeuristicEvaluator`
 does that with a hand-written score and, by default, uniform priors. Uniform
 priors make PUCT fall back to an exploration term that does not prefer one
