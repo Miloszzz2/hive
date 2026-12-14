@@ -320,7 +320,7 @@ function Hand({
           <button
             key={tile.id}
             type="button"
-            className={selected === tile.id ? "tile on" : "tile"}
+            className={["tile", tile.color, selected === tile.id ? "on" : ""].filter(Boolean).join(" ")}
             disabled={!active}
             onClick={() => onSelect(tile.id)}
             title={LABELS[tile.kind] ?? tile.kind}

@@ -44,3 +44,40 @@ export function hexPoints(cx: number, cy: number, size: number): string {
   }
   return parts.join(" ");
 }
+
+/**
+ * Pointy-top hex with rounded vertices. `radius` is the distance along each
+ * edge from the sharp corner to where the curve begins. The flat sides stay
+ * on the same hex as {@link hexPoints}, so the tile still meets its neighbours.
+ */
+export function roundedHexPath(cx: number, cy: number, size: number, radius: number): string {
+  const corners: { x: number; y: number }[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (Math.PI / 180) * (60 * i - 30);
+    corners.push({ x: cx + size * Math.cos(angle), y: cy + size * Math.sin(angle) });
+  }
+  const inset = Math.max(0, Math.min(radius, size * 0.45));
+  let path = "";
+  for (let i = 0; i < 6; i += 1) {
+    const prev = corners[(i + 5) % 6];
+    const curr = corners[i];
+    const next = corners[(i + 1) % 6];
+    const toward = unit(curr.x - prev.x, curr.y - prev.y);
+    const away = unit(next.x - curr.x, next.y - curr.y);
+    const start = { x: curr.x - toward.x * inset, y: curr.y - toward.y * inset };
+    const end = { x: curr.x + away.x * inset, y: curr.y + away.y * inset };
+    path += i === 0 ? `M ${n(start.x)} ${n(start.y)}` : ` L ${n(start.x)} ${n(start.y)}`;
+    path += ` Q ${n(curr.x)} ${n(curr.y)} ${n(end.x)} ${n(end.y)}`;
+  }
+  return `${path} Z`;
+}
+
+function unit(x: number, y: number): { x: number; y: number } {
+  const length = Math.hypot(x, y) || 1;
+  return { x: x / length, y: y / length };
+}
+
+function n(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
+}

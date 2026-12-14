@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { axialToPixel, hexPoints } from "./hex";
-import { BugIcon } from "./pieces";
+import { axialToPixel, hexPoints, roundedHexPath, SQRT3 } from "./hex";
+import { BugIcon, insectTransform, tilePaint } from "./pieces";
 import type { GameView, LegalMove, Stack } from "./types";
 
 const SIZE = 38;
@@ -84,6 +84,18 @@ export function Board({ game, selected, disabled, onSelect, onDestination }: Pro
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
     >
+      <defs>
+        <filter
+          id="boardTileShadow"
+          x="-35%"
+          y="-35%"
+          width="170%"
+          height="185%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feDropShadow dx="0" dy="2" stdDeviation="1.7" floodColor="#000000" floodOpacity="0.42" />
+        </filter>
+      </defs>
       <g transform={`translate(${box.w / 2 + cam.x} ${box.h / 2 + cam.y}) scale(${cam.k})`}>
         <g transform="translate(0 0)">
           {marks.map((mark) => {
@@ -135,6 +147,7 @@ function HexCell({
 }) {
   const stack = game.stacks.find((item) => item.q === q && item.r === r);
   const top = stack?.pieces[stack.pieces.length - 1];
+  const buried = stack && stack.pieces.length > 1 ? stack.pieces[stack.pieces.length - 2] : undefined;
   const landing = dests.find((move) => move.to && move.to.q === q && move.to.r === r);
   const last = game.last_dest && game.last_dest.q === q && game.last_dest.r === r;
   const selectedHere = top && top.id === selected;
@@ -152,6 +165,7 @@ function HexCell({
 
   const className = [
     "hex",
+    top ? top.color : "",
     landing ? "dest" : "",
     last ? "last" : "",
     selectedHere ? "selected" : "",
@@ -160,14 +174,44 @@ function HexCell({
     .filter(Boolean)
     .join(" ");
 
+  const radius = SIZE - 1;
+  const tile = top ? tilePaint(top.color) : null;
+  const under = buried ? tilePaint(buried.color) : null;
+  const badgeY = radius * 0.72;
+
   return (
     <g className={className} transform={`translate(${x} ${y})`} onClick={click}>
-      <polygon points={hexPoints(0, 0, SIZE - 1)} />
-      {stack && stack.height > 1 && (
-        <polygon className="under" points={hexPoints(3, 4, SIZE - 6)} />
+      {under && (
+        <path
+          className="under"
+          d={roundedHexPath(3, 4, SIZE - 6, 6)}
+          fill={under.fill}
+          stroke={under.edge}
+        />
       )}
-      {top && <BugIcon kind={top.kind} color={top.color} inline />}
-      {stack && stack.height > 1 && <text className="height" y={SIZE * 0.62}>{stack.height}</text>}
+      {tile ? (
+        <path
+          className="tile"
+          d={roundedHexPath(0, 0, radius, 8)}
+          fill={tile.fill}
+          stroke={tile.edge}
+          filter="url(#boardTileShadow)"
+        />
+      ) : (
+        <path className="empty" d={roundedHexPath(0, 0, radius, 8)} />
+      )}
+      {top && (
+        <g transform={insectTransform(radius * SQRT3)}>
+          <BugIcon kind={top.kind} color={top.color} inline />
+        </g>
+      )}
+      {stack && stack.height > 1 && (
+        <g className="height">
+          <circle cy={badgeY} r={7} />
+          <text y={badgeY}>{stack.height}</text>
+        </g>
+      )}
+      <polygon className="hit" points={hexPoints(0, 0, radius)} />
     </g>
   );
 }
