@@ -2,7 +2,7 @@
 
 A Python engine for [Hive](https://www.gen42.com/games/hive), started as a portfolio project for data, machine-learning, and Python roles. The board is a connected cluster of hexagonal tiles. Each insect moves differently, and the winner is the player who surrounds the opponent's Queen Bee.
 
-The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. A self-play network is the next stage.
+The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. Stage 5 packs that UI into one container for Hugging Face Spaces. Stage 6, stronger heuristics for the bot, is planned in [docs/ROADMAP.md](docs/ROADMAP.md) and is not implemented. `neural/` is still an empty slot for a network.
 
 ## Status
 
@@ -11,8 +11,9 @@ The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) ar
 | 1 | Rules engine (`game/`) | Done |
 | 2 | MCTS bot, greedy and random baselines, terminal play (`mcts/`) | Done |
 | 3 | React UI (`web/`) and FastAPI (`server/`) | Done |
-| 4 | AlphaZero-style self-play network | Not started (`neural/`). `Evaluator` is the plug-in point |
-| 5 | Full UHP process | A minimal stdin/stdout loop is in `python -m mcts uhp` (`info`, `newgame`, `play`, `validmoves`, `bestmove`, `undo`) |
+| 4 | Measure the current MCTS bot | Open pull request, not in this branch. The numbers stage 6 uses are in the roadmap |
+| 5 | One container on Hugging Face Spaces | Done. See [Deploy](#deploy) |
+| 6 | Heuristic improvements to the bot | Planned, not implemented. [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 The base set is implemented: Queen Bee, Beetle, Grasshopper, Spider, and Soldier Ant. Mosquito, Ladybug, and Pillbug are named in the piece enum so they can be added without renaming tiles, and they are rejected if a move string mentions them.
 
@@ -44,9 +45,9 @@ White starts. Each player has 1 Queen, 2 Beetles, 3 Grasshoppers, 2 Spiders, and
 ```
 game/     rules engine (hexes, stacks, move generation, UHP, perft)
 mcts/     UCT/PUCT search, heuristic, bots, matches, tiny UHP engine
-server/   FastAPI table: new game, legal moves, play, bot, undo, UHP
+server/   FastAPI table: new game, legal moves, play, bot, undo, UHP, /healthz
 web/      React board (Vite). The page asks the API which moves are legal
-neural/   stage 4
+neural/   unused slot for a network
 viz/      unused slot; the playable UI is web/
 tests/    pytest, including the HTTP API
 ```
@@ -62,6 +63,8 @@ python -m mcts evaluate --opponent greedy --games 6 --iterations 80
 python -m mcts bench --seconds 2
 python -m mcts uhp
 ```
+
+The UHP loop accepts `info`, `newgame`, `play`, `validmoves`, `bestmove`, and `undo`.
 
 `MCTSBot` searches with UCT. `algorithm="puct"` uses the priors from the evaluator (uniform unless `HeuristicEvaluator(shaped_priors=True)`). A network later replaces that evaluator and keeps the same search. Rollouts are random, cut off by depth, and scored with the heuristic (queen rings, a stack on a queen, pinned pieces, mobility).
 
@@ -119,11 +122,59 @@ make dev          # API on :8000 and Vite on :5173
 make ui           # http://127.0.0.1:8000
 ```
 
-New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a tile, then a highlighted hex. Undo, UHP import/export, and the bot's think time are in the page.
+New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a tile, then a highlighted hex. Undo, UHP import/export, and the bot's think time are in the page. The slider stops at 1 second, which is the default server cap.
+
+The page calls `/api/...` on the same origin. In dev, Vite proxies that to port 8000. The container serves the built page and the API together. Set `VITE_API_BASE` only if the API is on another host.
 
 ![Four moves loaded from a UHP game string](web/screenshot.png)
 
-Games live in the memory of that one process. The bot thinks inside the request, so a long clock holds the call. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
+Games live in the memory of that one process. Idle ones are dropped after an hour (`HIVE_GAME_TTL_SECONDS`), and the process keeps at most 64 (`HIVE_MAX_GAMES`). The bot thinks on a small thread pool, at most two searches at once (`HIVE_BOT_WORKERS`). A requested clock is clamped into 0.05–1 second (`HIVE_MIN_THINK_SECONDS`, `HIVE_MAX_THINK_SECONDS`). A value outside 0.01–30 seconds is rejected instead of clamped. `/healthz` returns `{"status": "ok"}`. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
+
+## Deploy
+
+Live app: _not deployed yet._
+
+Checked against the Hugging Face docs on 14 December 2026. Recheck before you rely on this; the free tier has changed before.
+
+- [Spaces Overview](https://huggingface.co/docs/hub/spaces-overview): the default hardware is 2 vCPU, 16 GB RAM, and 50 GB of disk that is not persistent. CPU Basic has no hourly price. Creating a Space that runs on compute (Gradio or Docker) requires a paid plan: PRO for a personal account, Team or Enterprise for an organization. Static Spaces are free. A free personal account in good standing can still host up to 2 Gradio Spaces on ZeroGPU. This project uses Docker, so the paid plan applies even though the CPU Basic hardware itself is not billed by the hour.
+- [Using GPU Spaces](https://huggingface.co/docs/hub/spaces-gpus) (sleep time): on `cpu-basic`, the Space goes to sleep after 48 hours without a visit, and the next visitor starts it again. You cannot set a custom sleep time on that hardware. A Space you pause yourself from Settings stays off until someone with write access restarts it. That is separate from the 48-hour sleep.
+
+### One-time setup
+
+1. Create a Hugging Face account. A Docker Space needs a paid plan (PRO on a personal account) before Hugging Face will create it. CPU Basic is still the hardware to pick: 2 vCPU, 16 GB RAM, no hourly charge.
+2. Create a Space. SDK: Docker. Hardware: CPU Basic. Public, if this is the portfolio piece. The name you pick is the second half of `HF_SPACE`.
+3. Create a write token: Hugging Face → Settings → Access Tokens → New token, role Write.
+4. In the GitHub repository settings for this repo:
+   - Secret `HF_TOKEN`: the write token.
+   - Variable `HF_SPACE`: `your-username/space-name` (Repository → Settings → Secrets and variables → Actions → Variables).
+5. Merge to `main`. `.github/workflows/deploy-space.yml` clones the Space and pushes this tree, with `deploy/space-readme.md` copied over the Space `README.md` (YAML front matter, `sdk: docker`, `app_port: 7860`). The project README is not replaced here. If `HF_TOKEN` or `HF_SPACE` is missing, the job prints a line and succeeds. A bad token fails the job, which is what you want once the secret is set.
+6. When the Space is up, replace the "not deployed yet" line above with its URL (`https://huggingface.co/spaces/<owner>/<name>`). The first visit after a sleep waits for the container to start.
+
+### Run the container locally
+
+```bash
+docker build -t hive .
+docker run --rm -p 7860:7860 hive
+```
+
+Open http://127.0.0.1:7860. `PORT` changes the port inside the container (7860 is the Spaces default):
+
+```bash
+docker run --rm -p 8000:8000 -e PORT=8000 hive
+```
+
+Optional limits, same names the process reads:
+
+```bash
+docker run --rm -p 7860:7860 \
+  -e HIVE_MAX_THINK_SECONDS=1 \
+  -e HIVE_MAX_GAMES=64 \
+  -e HIVE_GAME_TTL_SECONDS=3600 \
+  -e HIVE_BOT_WORKERS=2 \
+  hive
+```
+
+`make dev` is unchanged: the API on port 8000 and Vite on port 5173. `make ui` builds the page and serves it from the API process without Docker.
 
 ## Develop
 
