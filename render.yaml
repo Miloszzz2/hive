@@ -1,0 +1,24 @@
+# Render Blueprint. Field names follow
+# https://render.com/docs/blueprint-spec (checked 14 December 2026).
+# Render injects PORT. Do not set PORT here.
+services:
+  - type: web
+    name: hive
+    runtime: docker
+    plan: free
+    branch: main
+    # Deploy on each push to main. This replaces the deprecated autoDeploy: true.
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: HIVE_MAX_THINK_SECONDS
+        value: "1"
+      # Free web services are 0.1 CPU. One search at a time.
+      - key: HIVE_BOT_WORKERS
+        value: "1"
+      - key: HIVE_MAX_GAMES
+        value: "32"
+      - key: HIVE_GAME_TTL_SECONDS
+        value: "3600"

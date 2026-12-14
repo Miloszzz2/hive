@@ -1,5 +1,5 @@
-# Hugging Face Docker Spaces run as uid 1000 and expect the app on port 7860.
-# https://huggingface.co/docs/hub/spaces-sdks-docker
+# Listens on $PORT, which Render injects. Local runs default to 7860.
+# The server process runs as uid 1000.
 
 FROM node:22-bookworm-slim AS web
 WORKDIR /src/web
@@ -15,8 +15,7 @@ RUN useradd --create-home --uid 1000 user
 ENV HOME=/home/user \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    HIVE_STATIC_DIR=/home/user/app/web/dist \
-    PORT=7860
+    HIVE_STATIC_DIR=/home/user/app/web/dist
 
 WORKDIR /home/user/app
 
@@ -34,4 +33,5 @@ COPY --chown=user:user --from=web /src/web/dist ./web/dist
 
 USER user
 EXPOSE 7860
+# ${PORT:-7860} is the local default. A runtime PORT (Render, or docker run -e) wins.
 CMD ["sh", "-c", "exec python -m uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
