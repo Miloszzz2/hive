@@ -2,6 +2,8 @@
 
 A Python engine for [Hive](https://www.gen42.com/games/hive), started as a portfolio project for data, machine-learning, and Python roles. The board is a connected cluster of hexagonal tiles. Each insect moves differently, and the winner is the player who surrounds the opponent's Queen Bee.
 
+Play online: https://hive-64mh.onrender.com. The free instance sleeps after 15 minutes idle, so the first load takes about a minute.
+
 The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. Stage 4 measures that bot; the write-up is [`experiments/REPORT.md`](experiments/REPORT.md). Stage 5 packs the UI into one container and deploys it as a free Render web service. Stage 6, stronger heuristics for the bot, is planned in [docs/ROADMAP.md](docs/ROADMAP.md) and is not implemented. A policy/value network is still only a sketch in `neural/`.
 
 ## Status
@@ -181,7 +183,7 @@ Games live in the memory of that one process. Idle ones are dropped after an hou
 
 ## Deploy
 
-Live app: _not deployed yet._
+Live app: https://hive-64mh.onrender.com
 
 `render.yaml` is a Blueprint for one free Docker web service. It listens on the `PORT` Render sets, checks `/healthz`, and redeploys when `main` changes. The bot clock is capped at 1 second, and only one search runs at a time.
 
@@ -200,7 +202,7 @@ On 0.1 CPU the same one-second clock finishes far fewer simulations than on a la
 3. In the Dashboard, click New and choose Blueprint.
 4. Pick this repo. Render reads `render.yaml` from `main` (merge this pull request first if the file is not on `main` yet). Apply the Blueprint.
 5. Wait for the deploy to go live. The service page shows an `onrender.com` URL.
-6. Replace the "not deployed yet" line above with that URL. The first open after 15 idle minutes waits through the cold start.
+6. The live URL is the line at the top of this file. The first open after 15 idle minutes waits through the cold start.
 
 ### Run the container locally
 
