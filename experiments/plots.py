@@ -159,6 +159,8 @@ def _exploration(matches: list[MatchSummary], path: Path) -> Path:
     _score_axis(ax, f"PUCT exploration{clock}, vs greedy", "exploration constant")
     if all(value > 0 for value in xs):
         ax.set_xscale("log")
+        ax.set_xticks(xs)
+        ax.set_xticklabels([f"{value:g}" for value in xs])
     fig.tight_layout()
     fig.savefig(path, dpi=140)
     plt.close(fig)
@@ -216,7 +218,7 @@ def _elo(summary: Summary, path: Path) -> Path:
     ax.set_yticks(positions, labels)
     ax.axvline(0, color=_LINE, linewidth=0.8)
     ax.set_xlabel(f"Elo vs {summary.elo_anchor} (anchor = 0, prior sd {summary.elo_prior_sd:g})")
-    ax.set_title("Round robin, bootstrap interval")
+    ax.set_title("Elo fitted to every game in the log")
     any_collapsed = any(player.elo_ci_collapsed for player in ordered)
     if any_collapsed:
         fig.text(
