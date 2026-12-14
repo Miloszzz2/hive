@@ -1,0 +1,232 @@
+{
+  "about": "Stage 4 measurement of the fast PUCT bot (the one the UI plays). Player A is White on even game indexes and Black on odd ones. White's seed is seed + match_ordinal * 10000 + game_index, and Black's is that plus 100000. Match ordinal is the position in this file. A game that hits max_plies is not a rules draw: it is scored with the heuristic in mcts.match, and a lead under 0.12 is a draw. Two passes, or the same position three times, are draws. Time limits are wall-clock, so another machine will search a different number of iterations; the log records the counts. 10 seconds per move is not in this file. Add a player and a few matches if you want that point. The reference UCT bot is not in this file either; these matches are the fast engine.",
+  "seed": 20261214,
+  "max_plies": 80,
+  "workers": 3,
+  "bootstrap_samples": 2000,
+  "elo_prior_sd": 400,
+  "elo_anchor": "greedy",
+  "players": {
+    "random": {"kind": "random"},
+    "greedy": {"kind": "greedy"},
+    "mcts-0.1s": {
+      "kind": "mcts",
+      "seconds": 0.1,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "mcts-0.5s": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "mcts-1s": {
+      "kind": "mcts",
+      "seconds": 1.0,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "mcts-5s": {
+      "kind": "mcts",
+      "seconds": 5.0,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "c0.25": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 0.25,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "c0.7": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 0.7,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "c2.8": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 2.8,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "c5": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 5.0,
+      "rollout_depth": 4,
+      "epsilon": 0.15,
+      "rollout_policy": "mixed"
+    },
+    "roll-d4-random": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 1.0,
+      "rollout_policy": "random"
+    },
+    "roll-d4-heuristic": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 4,
+      "epsilon": 0.0,
+      "rollout_policy": "heuristic"
+    },
+    "roll-d24-random": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 24,
+      "epsilon": 1.0,
+      "rollout_policy": "random"
+    },
+    "roll-d24-heuristic": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 24,
+      "epsilon": 0.0,
+      "rollout_policy": "heuristic"
+    },
+    "roll-d80-random": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 80,
+      "epsilon": 1.0,
+      "rollout_policy": "random"
+    },
+    "roll-d80-heuristic": {
+      "kind": "mcts",
+      "seconds": 0.5,
+      "exploration": 1.4,
+      "rollout_depth": 80,
+      "epsilon": 0.0,
+      "rollout_policy": "heuristic"
+    }
+  },
+  "matches": [
+    {"id": "budget-0.1-greedy", "a": "mcts-0.1s", "b": "greedy", "games": 12, "tags": ["budget"]},
+    {
+      "id": "budget-0.5-greedy",
+      "a": "mcts-0.5s",
+      "b": "greedy",
+      "games": 12,
+      "tags": ["budget", "explore", "rollout"]
+    },
+    {"id": "budget-1-greedy", "a": "mcts-1s", "b": "greedy", "games": 12, "tags": ["budget"]},
+    {"id": "budget-5-greedy", "a": "mcts-5s", "b": "greedy", "games": 8, "tags": ["budget"]},
+    {"id": "budget-0.1-random", "a": "mcts-0.1s", "b": "random", "games": 8, "tags": ["budget-random"]},
+    {"id": "budget-0.5-random", "a": "mcts-0.5s", "b": "random", "games": 8, "tags": ["budget-random"]},
+    {"id": "budget-1-random", "a": "mcts-1s", "b": "random", "games": 8, "tags": ["budget-random"]},
+    {
+      "id": "baseline-greedy-random",
+      "a": "greedy",
+      "b": "random",
+      "games": 12,
+      "tags": ["baseline"]
+    },
+    {"id": "ladder-0.1-0.5", "a": "mcts-0.1s", "b": "mcts-0.5s", "games": 10, "tags": ["ladder"]},
+    {"id": "ladder-0.5-1", "a": "mcts-0.5s", "b": "mcts-1s", "games": 10, "tags": ["ladder"]},
+    {"id": "ladder-1-5", "a": "mcts-1s", "b": "mcts-5s", "games": 6, "tags": ["ladder"]},
+    {"id": "ladder-0.1-1", "a": "mcts-0.1s", "b": "mcts-1s", "games": 8, "tags": ["ladder"]},
+    {"id": "explore-c0.25", "a": "c0.25", "b": "greedy", "games": 10, "tags": ["explore"]},
+    {"id": "explore-c0.7", "a": "c0.7", "b": "greedy", "games": 10, "tags": ["explore"]},
+    {"id": "explore-c2.8", "a": "c2.8", "b": "greedy", "games": 10, "tags": ["explore"]},
+    {"id": "explore-c5", "a": "c5", "b": "greedy", "games": 10, "tags": ["explore"]},
+    {
+      "id": "explore-c0.25-vs-default",
+      "a": "c0.25",
+      "b": "mcts-0.5s",
+      "games": 8,
+      "tags": ["explore-cross"]
+    },
+    {
+      "id": "explore-c5-vs-default",
+      "a": "c5",
+      "b": "mcts-0.5s",
+      "games": 8,
+      "tags": ["explore-cross"]
+    },
+    {
+      "id": "roll-d4-random-greedy",
+      "a": "roll-d4-random",
+      "b": "greedy",
+      "games": 10,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d4-heuristic-greedy",
+      "a": "roll-d4-heuristic",
+      "b": "greedy",
+      "games": 10,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d24-random-greedy",
+      "a": "roll-d24-random",
+      "b": "greedy",
+      "games": 10,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d24-heuristic-greedy",
+      "a": "roll-d24-heuristic",
+      "b": "greedy",
+      "games": 10,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d80-random-greedy",
+      "a": "roll-d80-random",
+      "b": "greedy",
+      "games": 8,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d80-heuristic-greedy",
+      "a": "roll-d80-heuristic",
+      "b": "greedy",
+      "games": 8,
+      "tags": ["rollout"]
+    },
+    {
+      "id": "roll-d4-random-vs-heuristic",
+      "a": "roll-d4-random",
+      "b": "roll-d4-heuristic",
+      "games": 8,
+      "tags": ["rollout-cross"]
+    },
+    {
+      "id": "roll-default-vs-d80-heuristic",
+      "a": "mcts-0.5s",
+      "b": "roll-d80-heuristic",
+      "games": 8,
+      "tags": ["rollout-cross"]
+    },
+    {
+      "id": "roll-d4-vs-d24-heuristic",
+      "a": "roll-d4-heuristic",
+      "b": "roll-d24-heuristic",
+      "games": 8,
+      "tags": ["rollout-cross"]
+    }
+  ]
+}

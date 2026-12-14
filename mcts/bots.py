@@ -16,7 +16,7 @@ from game.moves import Move
 from game.state import GameState
 
 from mcts.eval import Evaluator, HeuristicEvaluator, static_value
-from mcts.fastsearch import FastMCTS, FastNode
+from mcts.fastsearch import FastMCTS, FastNode, RolloutPolicy
 from mcts.search import MCTS, Algorithm, SearchResult
 
 
@@ -76,9 +76,9 @@ class MCTSBot:
     """Search bot with an immediate-win check in front.
 
     ``engine="fast"`` (the default) runs PUCT on the compact state: short
-    epsilon-greedy rollouts, heuristic priors, and reuse of the previous tree
-    when the position is still in it. ``engine="reference"`` is the original
-    UCT search on :class:`GameState`.
+    rollouts (``rollout_policy``), heuristic priors, and reuse of the previous
+    tree when the position is still in it. ``engine="reference"`` is the
+    original UCT search on :class:`GameState`; its rollouts stay random.
     """
 
     def __init__(
@@ -93,11 +93,13 @@ class MCTSBot:
         algorithm: Algorithm = "puct",
         engine: str = "fast",
         epsilon: float = 0.15,
+        rollout_policy: RolloutPolicy = "mixed",
     ) -> None:
         if engine not in {"fast", "reference"}:
             raise ValueError("engine must be 'fast' or 'reference'")
         self.engine = engine
         self.epsilon = epsilon
+        self.rollout_policy: RolloutPolicy = rollout_policy
         self.searcher = MCTS(
             iterations=iterations,
             time_limit=time_limit,
@@ -114,6 +116,7 @@ class MCTSBot:
             seed=seed,
             rollout_depth=rollout_depth,
             epsilon=epsilon,
+            rollout_policy=rollout_policy,
         )
         self.last_result: SearchResult | None = None
         self._forest: dict[tuple[object, ...], FastNode] = {}

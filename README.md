@@ -2,7 +2,7 @@
 
 A Python engine for [Hive](https://www.gen42.com/games/hive), started as a portfolio project for data, machine-learning, and Python roles. The board is a connected cluster of hexagonal tiles. Each insect moves differently, and the winner is the player who surrounds the opponent's Queen Bee.
 
-The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. A self-play network is the next stage.
+The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. Stage 4 measures that bot. A network would be the natural next step, and it is not implemented.
 
 ## Status
 
@@ -11,8 +11,9 @@ The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) ar
 | 1 | Rules engine (`game/`) | Done |
 | 2 | MCTS bot, greedy and random baselines, terminal play (`mcts/`) | Done |
 | 3 | React UI (`web/`) and FastAPI (`server/`) | Done |
-| 4 | AlphaZero-style self-play network | Not started (`neural/`). `Evaluator` is the plug-in point |
-| 5 | Full UHP process | A minimal stdin/stdout loop is in `python -m mcts uhp` (`info`, `newgame`, `play`, `validmoves`, `bestmove`, `undo`) |
+| 4 | How far plain MCTS goes: time, exploration, rollouts, Elo | Done (`experiments/`, write-up in `experiments/REPORT.md`) |
+| 5 | Policy/value network | Not started. `neural/` is a sketch. `Evaluator` is the plug-in point |
+| 6 | Full UHP process | A minimal stdin/stdout loop is in `python -m mcts uhp` (`info`, `newgame`, `play`, `validmoves`, `bestmove`, `undo`) |
 
 The base set is implemented: Queen Bee, Beetle, Grasshopper, Spider, and Soldier Ant. Mosquito, Ladybug, and Pillbug are named in the piece enum so they can be added without renaming tiles, and they are rejected if a move string mentions them.
 
@@ -46,7 +47,8 @@ game/     rules engine (hexes, stacks, move generation, UHP, perft)
 mcts/     UCT/PUCT search, heuristic, bots, matches, tiny UHP engine
 server/   FastAPI table: new game, legal moves, play, bot, undo, UHP
 web/      React board (Vite). The page asks the API which moves are legal
-neural/   stage 4
+experiments/  stage 4 matches, Elo, plots (`python -m experiments`)
+neural/   unused sketch of a policy/value network
 viz/      unused slot; the playable UI is web/
 tests/    pytest, including the HTTP API
 ```
@@ -69,9 +71,9 @@ Move generation finds articulation points with one depth-first search instead of
 
 ## Measured strength
 
-Intel Xeon, 4 processors, one thread, Python 3.12. Rollouts are depth 24 from a 12-ply random opening, apply/undo, 2 second sample: **40 rollouts/second**.
+Intel Xeon, 4 processors, one thread, Python 3.12.3, measured 14 Dec 2026. Rollouts are depth 24 from a 12-ply random opening, apply/undo, 2 second sample: **35.0 rollouts/second**. `python -m mcts bench --seconds 2` prints that. (`python -m mcts.benchmark` is the table below, not this number.)
 
-Games alternate colors. Each game builds fresh bots (`seed + game index`). MCTS rollout depth was 12 against random and greedy, and 10 in the budget comparison. The score is `(wins + half the draws) / games` for the first bot. The interval is a normal 95% CI from the sample variance of those points. When every game has the same score the variance is 0 and that interval collapses; the Wilson interval on the win rate is quoted beside those rows.
+The match table below is an earlier short sample. It was not re-run on 14 Dec. Games alternate colors. Each game builds fresh bots (`seed + game index`). MCTS rollout depth was 12 against random and greedy, and 10 in the budget comparison. The score is `(wins + half the draws) / games` for the first bot. The interval is a normal 95% CI from the sample variance of those points. When every game has the same score the variance is 0 and that interval collapses; the Wilson interval on the win rate is quoted beside those rows.
 
 | Match | Games | Ply cap | First bot W-D-L | Endings | Score |
 | --- | --- | --- | --- | --- | --- |
@@ -85,20 +87,20 @@ Seeds for those runs were `10 + i` / `500 + i`, `20 + i` / greedy (deterministic
 
 `game/fast.py` is a second implementation of the same rules. Hexes and pieces are integers, so move generation does not allocate a `Hex` per neighbor. The reference `GameState` is unchanged and is the oracle: random games compare legal-move sets, and perft depths 0–5 on the fast state match Mzinga's published base numbers. The bot uses the fast state with PUCT, a softmax prior from a cheap tactical score (toward the enemy queen, off your own), epsilon-greedy rollouts of depth 4, and reuse of the previous tree when the position is still in it.
 
-`python -m mcts.benchmark` prints reference versus fast on one process. One run on the Intel Xeon above (4 processors, Python 3.12):
+`python -m mcts.benchmark` prints reference versus fast on one process. One run on the Intel Xeon above (4 processors, Python 3.12.3, 14 Dec 2026). The script's own windows are short (a few tenths of a second, one perft-4):
 
 | Measure | Reference | Fast | Speedup |
 | --- | --- | --- | --- |
-| Legal moves / s (ply 16, seed 0) | 2,423 | 8,390 | 3.5x |
-| Perft 4, nodes / s | 84,200 | 298,000 | 3.5x |
-| Random rollouts / s, depth 24 | 49 | 175 | 3.6x |
-| MCTS iterations / s | 113 (UCT, rollout 8) | 540 (PUCT, rollout 4) | 4.8x |
+| Legal moves / s (ply 16, seed 0) | 2,572 | 8,647 | 3.4x |
+| Perft 4, nodes / s | 85,161 | 297,184 | 3.5x |
+| Random rollouts / s, depth 24 | 47.6 | 177.4 | 3.7x |
+| MCTS iterations / s | 105 (UCT, rollout 8) | 540 (PUCT, rollout 4) | 5.1x |
 
 The iteration row is the search each bot actually runs, so part of that gap is the shorter rollout. The first three rows are the same work.
 
 ### Strength after the change
 
-Same machine. Colors alternate. A new seed each game. The fast bot's clock is the move budget. Score is `(wins + half the draws) / games` for the first bot, with a normal 95% CI. The interval can sit slightly outside `[0, 1]` because it is a normal approximation.
+Also an earlier short sample, same machine class, not re-run for stage 4. Colors alternate. A new seed each game. The fast bot's clock is the move budget. Score is `(wins + half the draws) / games` for the first bot, with a normal 95% CI. The interval can sit slightly outside `[0, 1]` because it is a normal approximation.
 
 | Match | Games | Ply cap | First bot W-D-L | Endings | Score |
 | --- | --- | --- | --- | --- | --- |
@@ -107,6 +109,54 @@ Same machine. Colors alternate. A new seed each game. The fast bot's clock is th
 | MCTS 0.25 s/move vs MCTS 1.0 s/move | 4 | 40 | 1-0-3 | 3 surrounds, 1 cap | 0.250, 95% CI [-0.240, 0.740] |
 
 At one second per move the search beat the greedy bot in this sample (7 wins, 1 rules draw, no losses). The 0.25 s bot lost more often than it won against the 1.0 s bot; four games is a wide interval, and it still includes a toss-up. Seeds were `10 + i` against greedy, `40 + i` / `400 + i` against random, and `70 + i` / `170 + i` for the budget pair.
+
+Those two tables are the earlier short samples. The larger run is below.
+
+## Experiments
+
+Stage 4 plays the fast PUCT bot against itself, against greedy, and against random, and writes the games down. Full tables, the Elo list, and the annotated games are in [`experiments/REPORT.md`](experiments/REPORT.md). The numbers here are from that run: 250 games, seed `20261214`, Intel Xeon (4 processors), Python 3.12.3, 3 worker processes, 1,303 seconds of wall clock. 10 seconds per move was not run. The reference UCT engine was not in the matches.
+
+Score is `(wins + half the draws) / games`. Intervals are a 95% bootstrap, or a Wilson interval when every game in the match had the same score. Colors alternate. A ply cap of 80 is scored with the heuristic (a lead under 0.12 is a draw). In this run the cap was hit 6 times, all called as wins. Repetition ended 36 games. The rules ended 208, including 3 draws where both queens were closed on the same move.
+
+Against greedy, the default bot (exploration 1.4, rollout depth 4, mixed policy):
+
+| Clock | Games | W-D-L | Score | 95% interval | Mean sims / search |
+| --- | --- | --- | --- | --- | --- |
+| 0.1s | 12 | 4-4-4 | 0.50 | [0.29, 0.75] | 141 |
+| 0.5s | 12 | 11-0-1 | 0.92 | [0.75, 1.00] | 639 |
+| 1s | 12 | 11-1-0 | 0.96 | [0.88, 1.00] | 1,410 |
+| 5s | 8 | 4-1-3 | 0.56 | [0.25, 0.88] | 7,808 |
+
+![MCTS score against greedy](experiments/results/figures/budget_vs_greedy.png)
+
+0.1s, 0.5s, and 1s each beat random 8-0 in 8 games (Wilson [0.68, 1.00]). Greedy beat random 11-1-0 in 12. Random does not separate the clocks.
+
+Head to head, score for the shorter clock: 0.1s vs 0.5s was 0.55 in 10 games [0.25, 0.80]. 0.5s vs 1s was 0.15 in 10 [0.00, 0.40]. 1s vs 5s was 0.17 in 6 [0.00, 0.33]. The 5s-vs-greedy sample is 8 games and the interval runs from 0.25 to 0.88, so the dip on the plot is not a measured regression.
+
+![Shorter clock against a longer one](experiments/results/figures/time_ladder.png)
+
+Exploration at 0.5s, against greedy, did not separate. Constants 0.25, 0.7, 1.4, 2.8, and 5 all have intervals that overlap. 2.8 scored 0.95 in 10 games; 5 scored 0.65 in 10. Direct matches of 0.25 and of 5 against the default 1.4 were 8 games each and both intervals include an even score.
+
+![Exploration constant against greedy](experiments/results/figures/exploration.png)
+
+Rollout length at the same 0.5s clock is the clear negative result. Depth 4 (random, mixed, or the queen-distance heuristic) beat greedy. Depth 24 and depth 80 got fewer iterations and did worse. The depth-80 random rollout managed about 31 simulations a move and scored 0.25 in 8 games against greedy. The short mixed bot beat the depth-80 heuristic 5-3-0 in 8 games, score 0.81 [0.63, 1.00].
+
+![Rollout length and policy](experiments/results/figures/rollouts.png)
+
+Elo puts greedy at 0, with a prior that pulls everyone else toward 0 (standard deviation 400) so a perfect score stays finite. It is not a balanced tournament: some bots only played greedy. From the bots that played a wider schedule, 0.1s is about +113 (interval crosses 0), 0.5s about +193, and 1s about +322. Random is about -506, from 0 wins, 1 draw, and 35 losses in 36 games. The chart and the caveats are in the report.
+
+![Elo relative to greedy](experiments/results/figures/elo.png)
+
+The losses that are easy to see in the move lists are slow plans. In `ladder-0.1-1:4` the 0.1s bot's spider leaves the opponent's ring three times (`wS1 bS2\` on plies 53, 59, and 65) and the 1s bot closes the queen on ply 74. Half a second does the same kind of thing in `ladder-0.5-1:2`. A 5s search still lost a 23-ply game to greedy (`budget-5-greedy:1`): the surround was finished with `wA1 wS1\` while Black's last search move was a beetle climb onto White's queen. Thirty-six games ended as repetition draws, several of them with both rings stuck around 4. The bot takes a one-move win before it searches. It does not keep a ring together over many moves.
+
+That is the reach of this search. A policy would have to like the moves that stay on the ring, and a value would have to treat a queen on five neighbours as nearly over. `Evaluator` is where that would plug in. It was not built.
+
+```bash
+pip install -e ".[experiments]"
+python -m experiments run --config experiments/configs/stage4.json --out experiments/results
+```
+
+`--fresh` replaces an old log. Copy the JSON and raise `games` for a bigger run. Add `"seconds": 10` if you want that point. Time limits are wall-clock; the log has the iteration counts if you want to pin them.
 
 ## Play in the browser
 

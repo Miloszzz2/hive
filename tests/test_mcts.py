@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import random
+from typing import cast
+
+import pytest
+from game.fast import FastState
 from game.hex import Hex
 from game.moves import PASS, Move
 from game.pieces import Color
 from game.state import GameState, Result
+from mcts.__main__ import main
 from mcts.bots import GreedyBot, MCTSBot, RandomBot
 from mcts.eval import HeuristicEvaluator, static_value
+from mcts.fastsearch import FastMCTS, RolloutPolicy, _best_logit, choose_rollout_move
 from mcts.keys import repetition_key
 from mcts.match import play_game
 from mcts.search import MCTS
@@ -146,6 +153,80 @@ def test_random_bot_is_legal_and_seeded() -> None:
     other = RandomBot(seed=4)
     assert bot.choose(state) == other.choose(state)
     assert bot.choose(state) in state.legal_moves()
+
+
+def test_recorded_passes_are_the_move_list() -> None:
+    record = play_game(_AlwaysPass(), _AlwaysPass(), max_plies=4, record_moves=True)
+    assert record.moves == ("pass", "pass")
+    assert record.reason == "passes"
+
+
+def test_ply_cap_is_named_and_the_moves_replay() -> None:
+    record = play_game(RandomBot(1), RandomBot(2), max_plies=3, record_moves=True)
+    assert record.reason == "cap"
+    assert record.result in {Result.WHITE_WINS, Result.BLACK_WINS, Result.DRAW}
+    assert len(record.moves) == 3
+    state = GameState()
+    for text in record.moves:
+        state.play(text)
+    assert state.ply == 3
+    assert not state.is_terminal()
+
+
+def test_rollout_policies_follow_the_dice() -> None:
+    game = GameState()
+    rng = random.Random(0)
+    for _ in range(6):
+        if game.is_terminal():
+            break
+        game.apply(rng.choice(game.legal_moves()), record=False)
+    state = FastState.from_game(game)
+    moves = state.legal_moves()
+    assert len(moves) >= 2
+    assert choose_rollout_move(state, moves, random.Random(1), "heuristic", 0.3) == _best_logit(
+        state, moves
+    )
+    assert choose_rollout_move(state, moves, random.Random(4), "random", 0.3) == random.Random(
+        4
+    ).choice(moves)
+    assert choose_rollout_move(state, moves, random.Random(4), "mixed", 0.0) == _best_logit(
+        state, moves
+    )
+    probe = random.Random(4)
+    assert probe.random() < 1.0
+    assert choose_rollout_move(state, moves, random.Random(4), "mixed", 1.0) == probe.choice(moves)
+
+
+def test_fast_search_rejects_a_bad_rollout_policy() -> None:
+    bad = cast(RolloutPolicy, "sideways")
+    with pytest.raises(ValueError, match="rollout_policy"):
+        FastMCTS(iterations=1, rollout_policy=bad)
+    with pytest.raises(ValueError, match="rollout_depth"):
+        FastMCTS(iterations=1, rollout_depth=-1)
+
+
+def test_heuristic_rollouts_can_search() -> None:
+    result = FastMCTS(
+        iterations=3,
+        rollout_depth=1,
+        rollout_policy="heuristic",
+        seed=0,
+    ).search(FastState())
+    assert result.iterations == 3
+    assert result.visits >= 1
+
+
+def test_bench_uses_the_seconds_and_depth_flags(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["bench", "--seconds", "0.05", "--depth", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "depth 1" in out
+    assert "0.05s sample" in out
+    assert "rollouts/second" in out
+    assert "perft" not in out
+
+
+def test_bench_rejects_a_non_positive_clock() -> None:
+    assert main(["bench", "--seconds", "0", "--depth", "1"]) == 2
 
 
 def test_priors_sum_to_one() -> None:

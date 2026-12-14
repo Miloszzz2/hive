@@ -18,7 +18,7 @@ from game.notation import NotationError, format_move
 from game.pieces import Color
 from game.state import GameState, IllegalMoveError, Result
 
-from mcts.bench import describe_hardware
+from mcts.bench import describe_hardware, playouts_per_second
 from mcts.bots import Bot, GreedyBot, MCTSBot, RandomBot
 from mcts.match import SeriesResult, play_game, score_interval
 from mcts.uhp import Engine
@@ -59,7 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--max-plies", type=int, default=80)
     evaluate.add_argument("--seed", type=int, default=0)
 
-    bench = sub.add_parser("bench", help="rollouts per second")
+    bench = sub.add_parser(
+        "bench",
+        help="reference-engine rollouts per second (see also python -m mcts.benchmark)",
+    )
     bench.add_argument("--seconds", type=float, default=1.0)
     bench.add_argument("--depth", type=int, default=24)
 
@@ -73,10 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "evaluate":
         return _evaluate(args)
     if args.command == "bench":
-        from mcts.benchmark import main as benchmark_main
-
-        benchmark_main()
-        return 0
+        return _bench(args)
     return _uhp()
 
 
@@ -231,6 +231,28 @@ def _make(
     if seconds is not None:
         return MCTSBot(iterations=None, time_limit=seconds, rollout_depth=rollout_depth, seed=seed)
     return MCTSBot(iterations=iterations, rollout_depth=rollout_depth, seed=seed)
+
+
+def _bench(args: argparse.Namespace) -> int:
+    """Rollouts per second on the reference engine.
+
+    ``--seconds`` and ``--depth`` used to be parsed and then ignored, and this
+    command printed the reference-versus-fast table instead. That table is
+    ``python -m mcts.benchmark``.
+    """
+    if args.seconds <= 0:
+        print("bench: --seconds must be positive", file=sys.stderr)
+        return 2
+    if args.depth < 0:
+        print("bench: --depth must be non-negative", file=sys.stderr)
+        return 2
+    rate = playouts_per_second(seconds=args.seconds, rollout_depth=args.depth)
+    print(
+        f"{rate:.1f} rollouts/second "
+        f"(depth {args.depth}, {args.seconds:g}s sample, reference engine)"
+    )
+    print(describe_hardware())
+    return 0
 
 
 def _uhp() -> int:

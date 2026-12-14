@@ -1,1 +1,1 @@
-"""Policy/value network. Stage 4 — not implemented."""
+"""Policy/value network. Not implemented."""

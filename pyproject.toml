@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hive"
 version = "0.2.0"
-description = "Hive rules engine and MCTS bot, with room for a self-play network."
+description = "Hive rules engine and MCTS bot, with a measurement of that search."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Miłosz" }]
@@ -15,15 +15,21 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+experiments = [
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+]
 dev = [
     "httpx>=0.27",
+    "matplotlib>=3.8",
     "mypy>=1.11",
+    "numpy>=1.26",
     "pytest>=7.4",
     "ruff>=0.6",
 ]
 
 [tool.setuptools.packages.find]
-include = ["game*", "mcts*", "neural*", "server*", "viz*"]
+include = ["game*", "mcts*", "neural*", "server*", "viz*", "experiments*"]
 
 [tool.setuptools.package-data]
 game = ["py.typed"]
@@ -41,7 +47,7 @@ filterwarnings = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["game", "mcts", "server", "tests"]
+src = ["game", "mcts", "server", "tests", "experiments"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -49,6 +55,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["game", "mcts", "server"]
+packages = ["game", "mcts", "server", "experiments"]
 mypy_path = "."
 warn_unused_ignores = true
