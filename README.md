@@ -2,7 +2,7 @@
 
 A Python engine for [Hive](https://www.gen42.com/games/hive), started as a portfolio project for data, machine-learning, and Python roles. The board is a connected cluster of hexagonal tiles. Each insect moves differently, and the winner is the player who surrounds the opponent's Queen Bee.
 
-The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. Stage 4 measures that bot. A network would be the natural next step, and it is not implemented.
+The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) are in place. Stage 4 measures that bot; the write-up is [`experiments/REPORT.md`](experiments/REPORT.md). Stage 5 packs the UI into one container and deploys it as a free Render web service. Stage 6, stronger heuristics for the bot, is planned in [docs/ROADMAP.md](docs/ROADMAP.md) and is not implemented. A policy/value network is still only a sketch in `neural/`.
 
 ## Status
 
@@ -11,9 +11,9 @@ The rules engine (stage 1), an MCTS bot (stage 2), and a browser UI (stage 3) ar
 | 1 | Rules engine (`game/`) | Done |
 | 2 | MCTS bot, greedy and random baselines, terminal play (`mcts/`) | Done |
 | 3 | React UI (`web/`) and FastAPI (`server/`) | Done |
-| 4 | How far plain MCTS goes: time, exploration, rollouts, Elo | Done (`experiments/`, write-up in `experiments/REPORT.md`) |
-| 5 | Policy/value network | Not started. `neural/` is a sketch. `Evaluator` is the plug-in point |
-| 6 | Full UHP process | A minimal stdin/stdout loop is in `python -m mcts uhp` (`info`, `newgame`, `play`, `validmoves`, `bestmove`, `undo`) |
+| 4 | How far plain MCTS goes: time, exploration, rollouts, Elo | Done (`experiments/`, write-up in [`experiments/REPORT.md`](experiments/REPORT.md)) |
+| 5 | One container on Render's free web service | Done. See [Deploy](#deploy) |
+| 6 | Heuristic improvements to the bot | Planned, not implemented. [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 The base set is implemented: Queen Bee, Beetle, Grasshopper, Spider, and Soldier Ant. Mosquito, Ladybug, and Pillbug are named in the piece enum so they can be added without renaming tiles, and they are rejected if a move string mentions them.
 
@@ -45,7 +45,7 @@ White starts. Each player has 1 Queen, 2 Beetles, 3 Grasshoppers, 2 Spiders, and
 ```
 game/     rules engine (hexes, stacks, move generation, UHP, perft)
 mcts/     UCT/PUCT search, heuristic, bots, matches, tiny UHP engine
-server/   FastAPI table: new game, legal moves, play, bot, undo, UHP
+server/   FastAPI table: new game, legal moves, play, bot, undo, UHP, /healthz
 web/      React board (Vite). The page asks the API which moves are legal
 experiments/  stage 4 matches, Elo, plots (`python -m experiments`)
 neural/   unused sketch of a policy/value network
@@ -64,6 +64,8 @@ python -m mcts evaluate --opponent greedy --games 6 --iterations 80
 python -m mcts bench --seconds 2
 python -m mcts uhp
 ```
+
+The UHP loop accepts `info`, `newgame`, `play`, `validmoves`, `bestmove`, and `undo`.
 
 `MCTSBot` searches with UCT. `algorithm="puct"` uses the priors from the evaluator (uniform unless `HeuristicEvaluator(shaped_priors=True)`). A network later replaces that evaluator and keeps the same search. Rollouts are random, cut off by depth, and scored with the heuristic (queen rings, a stack on a queen, pinned pieces, mobility).
 
@@ -169,11 +171,62 @@ make dev          # API on :8000 and Vite on :5173
 make ui           # http://127.0.0.1:8000
 ```
 
-New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a tile, then a highlighted hex. Undo, UHP import/export, and the bot's think time are in the page.
+New game can be you vs the bot, two people on one screen, or bot vs bot. Pick a tile, then a highlighted hex. Undo, UHP import/export, and the bot's think time are in the page. The slider stops at 1 second, which is the default server cap.
+
+The page calls `/api/...` on the same origin. In dev, Vite proxies that to port 8000. The container serves the built page and the API together. Set `VITE_API_BASE` only if the API is on another host.
 
 ![Four moves loaded from a UHP game string](web/screenshot.png)
 
-Games live in the memory of that one process. The bot thinks inside the request, so a long clock holds the call. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
+Games live in the memory of that one process. Idle ones are dropped after an hour (`HIVE_GAME_TTL_SECONDS`), and the process keeps at most 64 (`HIVE_MAX_GAMES`). The bot thinks on a small thread pool. The code default is two searches at once (`HIVE_BOT_WORKERS`); the free Render service sets this to 1. A requested clock is clamped into 0.05–1 second (`HIVE_MIN_THINK_SECONDS`, `HIVE_MAX_THINK_SECONDS`). A value outside 0.01–30 seconds is a 422. `/healthz` returns `{"status": "ok"}`. Undo against the bot also takes back the bot's reply. The move list is a record; stepping back is Undo, one ply at a time (two when the bot just played).
+
+## Deploy
+
+Live app: _not deployed yet._
+
+`render.yaml` is a Blueprint for one free Docker web service. It listens on the `PORT` Render sets, checks `/healthz`, and redeploys when `main` changes. The bot clock is capped at 1 second, and only one search runs at a time.
+
+Checked against the Render docs on 14 December 2026. Recheck before you rely on this; the free limits have changed before.
+
+- [Compute plans](https://render.com/docs/compute-plans): the `free` web service plan is 0.1 CPU and 512 MB RAM.
+- [Deploy for Free](https://render.com/docs/free): a free web service spins down after 15 minutes with no inbound HTTP or WebSocket traffic. The next request starts it again, which takes about a minute, and Render shows a loading page while that happens. Spun-down time does not use the workspace's 750 free instance hours per calendar month. Hours reset at the start of the month and do not roll over. Using them all suspends free web services until the next month. The disk is ephemeral: a spin-down, restart, or redeploy drops in-memory games. Free web services also count against the workspace's included outbound bandwidth and build pipeline minutes. With no payment method on the account, going past the included bandwidth suspends free services for the rest of the month, and going past the included pipeline minutes stops new builds for the rest of the month (the last build keeps running).
+- [Your first deploy](https://render.com/docs/your-first-deploy): the free tutorial says no payment is required. [FAQ](https://render.com/docs/faq): a card is what lets Render bill you if you pass the included bandwidth or pipeline minutes. Without a card, those overages suspend services or pause builds instead of charging you.
+
+On 0.1 CPU the same one-second clock finishes far fewer simulations than on a laptop, and the Blueprint allows only one search at a time. The public bot is weaker than the one you get locally.
+
+### One-time setup
+
+1. Create a Render account at [render.com](https://render.com). No card is required for the free tutorial.
+2. Connect GitHub: Account Settings → Git Deployment Credentials → Add credential, and authorize this repository.
+3. In the Dashboard, click New and choose Blueprint.
+4. Pick this repo. Render reads `render.yaml` from `main` (merge this pull request first if the file is not on `main` yet). Apply the Blueprint.
+5. Wait for the deploy to go live. The service page shows an `onrender.com` URL.
+6. Replace the "not deployed yet" line above with that URL. The first open after 15 idle minutes waits through the cold start.
+
+### Run the container locally
+
+```bash
+docker build -t hive .
+docker run --rm -p 7860:7860 hive
+```
+
+Open http://127.0.0.1:7860. With no `PORT` set, the process uses 7860. Render, or a local run, can set another port:
+
+```bash
+docker run --rm -p 10000:10000 -e PORT=10000 hive
+```
+
+The same limit names the Blueprint sets:
+
+```bash
+docker run --rm -p 10000:10000 -e PORT=10000 \
+  -e HIVE_MAX_THINK_SECONDS=1 \
+  -e HIVE_BOT_WORKERS=1 \
+  -e HIVE_MAX_GAMES=32 \
+  -e HIVE_GAME_TTL_SECONDS=3600 \
+  hive
+```
+
+`make dev` is unchanged: the API on port 8000 and Vite on port 5173. `make ui` builds the page and serves it from the API process without Docker.
 
 ## Develop
 

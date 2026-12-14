@@ -269,7 +269,7 @@ export function App() {
               <input
                 type="range"
                 min={0.2}
-                max={3}
+                max={1}
                 step={0.1}
                 value={draft.think_seconds}
                 onChange={(event) => setDraft({ ...draft, think_seconds: Number(event.target.value) })}
