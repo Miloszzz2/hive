@@ -1,1 +1,1 @@
-"""Training loss. Stage 4 — not implemented."""
+"""Training loss for a future network. Not implemented."""
